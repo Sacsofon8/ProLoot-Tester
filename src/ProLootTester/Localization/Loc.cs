@@ -354,7 +354,7 @@ public static class Loc
 
         // Производительность
         ["NavPerformance"] = ("Производительность", "Performance", "Өнімділік"),
-        ["PerfSubtitle"] = ("Баллы процессора и скорость памяти", "CPU scores and memory speed", "Процессор ұпайлары және жад жылдамдығы"),
+        ["PerfSubtitle"] = ("Процессор, память, видеокарта и накопитель — баллы и скорость", "CPU, memory, graphics card and drive — scores and speed", "Процессор, жад, бейнекарта және жинақтағыш — ұпайлар мен жылдамдық"),
         ["PerfStart"] = ("Запустить тест", "Run benchmark", "Тестті бастау"),
         ["PerfStop"] = ("Остановить", "Stop", "Тоқтату"),
         ["PerfDone"] = ("Готово", "Done", "Дайын"),
@@ -419,6 +419,32 @@ public static class Loc
         ["ConsentCheckbox"] = ("Я согласен на публикацию конфигурации компьютера и результатов тестов на сайте pro-loot.store", "I agree to publish my computer configuration and test results on pro-loot.store", "Компьютер конфигурациясы мен тест нәтижелерін pro-loot.store сайтында жариялауға келісемін"),
         ["ConsentSend"] = ("Отправить", "Submit", "Жіберу"),
         ["ConsentCancel"] = ("Отмена", "Cancel", "Болдырмау"),
+
+        // Производительность: видеокарта, накопитель, условия прогона
+        ["IncludeTitle"] = ("В прогон входят:", "The run includes:", "Сынаққа кіреді:"),
+        ["IncludeCpuMem"] = ("процессор и память", "CPU and memory", "процессор және жад"),
+        ["IncludeGpu"] = ("видеокарта", "graphics card", "бейнекарта"),
+        ["IncludeDiskFmt"] = ("системный накопитель ({0})", "system drive ({0})", "жүйелік жинақтағыш ({0})"),
+        ["PerfConditions"] = ("Проверяю фоновую нагрузку и питание", "Checking background load and power", "Фондық жүктеме мен қуат тексерілуде"),
+        ["TileGpu"] = ("Видеокарта", "Graphics card", "Бейнекарта"),
+        ["TileDiskSeq"] = ("Накопитель: чтение", "Drive: read", "Жинақтағыш: оқу"),
+        ["SecGpuPerf"] = ("Видеокарта", "Graphics card", "Бейнекарта"),
+        ["SecDiskPerf"] = ("Накопитель", "Drive", "Жинақтағыш"),
+        ["Gpu_fp32"] = ("Вычисления FP32", "FP32 compute", "FP32 есептеулері"),
+        ["Gpu_int32"] = ("Целочисленные INT32", "INT32 integer", "INT32 бүтін сандар"),
+        ["Gpu_memory"] = ("Скорость видеопамяти", "Video memory bandwidth", "Бейнежад жылдамдығы"),
+        ["Gpu_mandelbrot"] = ("Тяжёлый шейдер", "Heavy shader", "Ауыр шейдер"),
+        ["GpuValue"] = ("Результат", "Result", "Нәтиже"),
+        ["GpuNotRun"] = ("Тест видеокарты ещё не запускался", "The graphics test has not run yet", "Бейнекарта тесті әлі іске қосылмаған"),
+        ["GpuError"] = ("Ошибка теста видеокарты", "Graphics test error", "Бейнекарта тестінің қатесі"),
+        ["DiskNotRun"] = ("Тест накопителя ещё не запускался", "The drive test has not run yet", "Жинақтағыш тесті әлі іске қосылмаған"),
+        ["VramTest"] = ("Проверить видеопамять", "Test video memory", "Бейнежадты тексеру"),
+        ["VramHint"] = ("Около минуты: запись и проверка узоров почти во всей видеопамяти.", "About a minute: writes and verifies patterns across most of the video memory.", "Шамамен бір минут: бейнежадтың басым бөлігіне өрнектерді жазу және тексеру."),
+        ["VramProgressFmt"] = ("Проверка видеопамяти: {0:0} %", "Testing video memory: {0:0} %", "Бейнежад тексерілуде: {0:0} %"),
+        ["VramOkFmt"] = ("Ошибок нет · проверено {0} МБ, проходов: {1}", "No errors · {0} MB tested, {1} passes", "Қате жоқ · {0} МБ тексерілді, өту саны: {1}"),
+        ["VramBadFmt"] = ("Найдено ошибок: {0} · проверено {1} МБ", "Errors found: {0} · {1} MB tested", "Табылған қателер: {0} · {1} МБ тексерілді"),
+        ["MaxCoreClock"] = ("макс. частота ядер", "max core clock", "ядролардың макс. жиілігі"),
+        ["MaxGpuTemp"] = ("видеокарта: макс. температура", "GPU max temperature", "бейнекарта: макс. температура"),
 
         // Единицы
         ["UnitGB"] = ("ГБ", "GB", "ГБ"),

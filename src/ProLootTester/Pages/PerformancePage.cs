@@ -18,7 +18,17 @@ public static class PerfResults
     public static List<CpuResult>? Cpu;
     public static double? CpuSingle, CpuMulti;
     public static MemoryResult? Memory;
-    public static float? MaxCpuTemp, MaxCpuPower;
+    public static float? MaxCpuTemp, MaxCpuPower, MaxCpuClock;
+    public static GpuResult? Gpu;
+    public static string? GpuError;
+    public static VramTestResult? Vram;
+    public static float? MaxGpuTemp, MaxGpuPower, MaxGpuClock;
+    public static DiskRun? Disk;
+    public static string? DiskError;
+    public static double? IdleCpuLoad;
+    public static string? PowerSource, PowerPlan;
+    public static double DurationSeconds;
+    public static bool SensorsAvailable;
 
     /// <summary>UUID текущего полного прогона и время его окончания.</summary>
     public static string? RunId;
@@ -40,14 +50,24 @@ public sealed class PerformancePage : UserControl
     private readonly TextBlock _thermal = new() { FontSize = 13, Margin = new Thickness(0, 10, 0, 0) };
 
     private readonly TextBlock _tileSingle = Big(), _tileMulti = Big(), _tileRead = Big(), _tileLatency = Big();
-    private readonly TextBlock _tileMultiSub = Small();
+    private readonly TextBlock _tileGpu = Big(), _tileDisk = Big();
+    private readonly TextBlock _tileMultiSub = Small(), _tileGpuSub = Small(), _tileDiskSub = Small();
+    private readonly Grid _gpuTable = new() { ColumnDefinitions = new ColumnDefinitions("*,150,110") };
+    private readonly Grid _diskTable = new() { ColumnDefinitions = new ColumnDefinitions("*,110,110") };
+    private readonly TextBlock _gpuAdapter = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _diskModel = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _vramStatus = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _vramButton;
+    private readonly CheckBox _withGpu = new() { IsChecked = true };
+    private readonly CheckBox _withDisk = new() { IsChecked = true };
+    private bool _vramRunning;
     private readonly Grid _cpuTable = new() { ColumnDefinitions = new ColumnDefinitions("*,130,130,110") };
     private readonly Grid _memTable = new() { ColumnDefinitions = new ColumnDefinitions("*,130") };
     private readonly DispatcherTimer _sensorTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
     private CancellationTokenSource? _cts;
     private bool _sensorBusy;
-    private float? _maxTemp, _maxPower;
+    private float? _maxTemp, _maxPower, _maxClock, _maxGpuTemp, _maxGpuPower, _maxGpuClock;
 
     // Рейтинг ProLoot
     private readonly Button _send;
@@ -80,11 +100,32 @@ public sealed class PerformancePage : UserControl
             Children = { Ui.IconBadge("", 44), Ui.PageTitle("NavPerformance", "PerfSubtitle") },
         });
 
-        var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-7, 0, -7, 0) };
+        // Что включить в прогон
+        var gpuLabel = Ui.Text("IncludeGpu", 13);
+        _withGpu.Content = gpuLabel;
+        var diskLabel = new TextBlock { FontSize = 13 };
+        _withDisk.Content = diskLabel;
+        void DiskLabel() => diskLabel.Text = string.Format(Loc.T("IncludeDiskFmt"), SystemDrive.TrimEnd('\\'));
+        DiskLabel();
+        Loc.Changed += DiskLabel;
+        var includeLabel = Ui.Text("IncludeTitle", 13, Palette.Muted);
+        includeLabel.VerticalAlignment = VerticalAlignment.Center;
+        var options = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 18,
+            Margin = new Thickness(2, 0, 0, 14),
+            Children = { includeLabel, Ui.Text("IncludeCpuMem", 13, Palette.Dim), _withGpu, _withDisk },
+        };
+        ((TextBlock)options.Children[1]).VerticalAlignment = VerticalAlignment.Center;
+
+        var tiles = new UniformGrid { Columns = 3, Margin = new Thickness(-7, 0, -7, 0) };
         tiles.Children.Add(Tile("TileCpuSingle", _tileSingle, Small("PointsUnit")));
         tiles.Children.Add(Tile("TileCpuMulti", _tileMulti, _tileMultiSub));
+        tiles.Children.Add(Tile("TileGpu", _tileGpu, _tileGpuSub));
         tiles.Children.Add(Tile("TileMemRead", _tileRead, Small("UnitGBsLong")));
         tiles.Children.Add(Tile("TileMemLatency", _tileLatency, Small("UnitNs")));
+        tiles.Children.Add(Tile("TileDiskSeq", _tileDisk, _tileDiskSub));
 
         var cpuCard = Ui.Card(new StackPanel
         {
@@ -100,6 +141,32 @@ public sealed class PerformancePage : UserControl
         Grid.SetColumn(memCard, 2);
         cards.Children.Add(cpuCard);
         cards.Children.Add(memCard);
+
+        _gpuAdapter.Foreground = Palette.Muted;
+        _diskModel.Foreground = Palette.Muted;
+        _vramStatus.Foreground = Palette.Muted;
+        _vramButton = Ui.MakeButton("VramTest", "\uE9F5", "ghost");
+        _vramButton.Click += async (_, _) => await VramTestAsync();
+        var gpuCard = Ui.Card(new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                CardTitle("SecGpuPerf", Glyphs.Gpu),
+                _gpuAdapter,
+                _gpuTable,
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 8, 0, 0), Children = { _vramButton, _vramStatus } },
+            },
+        });
+        var diskCard = Ui.Card(new StackPanel
+        {
+            Spacing = 8,
+            Children = { CardTitle("SecDiskPerf", Glyphs.Storage), _diskModel, _diskTable },
+        });
+        var cards2 = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,14,2*"), Margin = new Thickness(0, 14, 0, 0) };
+        Grid.SetColumn(diskCard, 2);
+        cards2.Children.Add(gpuCard);
+        cards2.Children.Add(diskCard);
 
         var note = Ui.Text("PerfNote", 12, Palette.Dim);
         note.Margin = new Thickness(2, 14, 0, 0);
@@ -144,7 +211,7 @@ public sealed class PerformancePage : UserControl
             Content = new StackPanel
             {
                 Margin = new Thickness(36, 30, 36, 30),
-                Children = { header, tiles, _progress, _thermal, cards, rankCard, note },
+                Children = { header, options, tiles, _progress, _thermal, cards, cards2, rankCard, note },
             },
         };
 
@@ -170,11 +237,22 @@ public sealed class PerformancePage : UserControl
         PerfResults.Cpu = null;
         PerfResults.CpuSingle = PerfResults.CpuMulti = null;
         PerfResults.Memory = null;
-        _maxTemp = _maxPower = null;
+        PerfResults.Gpu = null;
+        PerfResults.GpuError = null;
+        PerfResults.Vram = null;
+        PerfResults.Disk = null;
+        PerfResults.DiskError = null;
+        PerfResults.RunId = null;
+        PerfResults.Payload = null;
+        _maxTemp = _maxPower = _maxClock = _maxGpuTemp = _maxGpuPower = _maxGpuClock = null;
         SetButton(running: true);
+        _withGpu.IsEnabled = _withDisk.IsEnabled = false;
+        var withGpu = _withGpu.IsChecked == true;
+        var withDisk = _withDisk.IsChecked == true;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
 
         var threads = Environment.ProcessorCount;
-        var steps = PerfBenchmark.CpuTests.Length * 2 + 4;
+        var steps = PerfBenchmark.CpuTests.Length * 2 + 4 + (withGpu ? 4 : 0) + (withDisk ? DiskBenchmark.Tests.Length * 2 : 0);
         _progress.Maximum = steps;
         _progress.Value = 0;
         _progress.IsVisible = true;
@@ -184,6 +262,15 @@ public sealed class PerformancePage : UserControl
         {
             // Датчики нужны только для информации о нагреве; тест идёт и без них.
             await SensorService.Instance.OpenAsync();
+            PerfResults.SensorsAvailable = SensorService.Instance.IsOpen;
+
+            // Условия прогона: фоновая нагрузка, питание, схема электропитания
+            Stage(Loc.T("PerfConditions"));
+            var (idle, source, plan) = await Task.Run(() =>
+                (RunInfo.MeasureCpuLoad(TimeSpan.FromSeconds(1.5)), RunInfo.PowerSource(), RunInfo.PowerPlan()), ct);
+            PerfResults.IdleCpuLoad = idle;
+            PerfResults.PowerSource = source;
+            PerfResults.PowerPlan = plan;
             _sensorTimer.Start();
 
             var cpu = new List<CpuResult>();
@@ -211,7 +298,57 @@ public sealed class PerformancePage : UserControl
                 _progress.Value++;
             }), ct), ct);
             PerfResults.Memory = memory;
+            Render();
+
+            // Видеокарта: ошибка не прерывает прогон (например, нет Direct3D 11)
+            if (withGpu)
+            {
+                try
+                {
+                    PerfResults.Gpu = await Task.Run(() => GpuBenchmark.Run(id => Dispatcher.UIThread.Post(() =>
+                    {
+                        Stage($"{Loc.T("SecGpuPerf")} · {Loc.T("Gpu_" + id)}");
+                        _progress.Value++;
+                    }), ct), ct);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) { PerfResults.GpuError = ex.Message; }
+                Render();
+            }
+
+            // Системный накопитель (методика disk-1, 1 ГиБ)
+            if (withDisk)
+            {
+                try
+                {
+                    var root = SystemDrive;
+                    const long size = 1L << 30;
+                    if (new DriveInfo(root).AvailableFreeSpace < size + (256L << 20))
+                        throw new IOException(Loc.T("BenchNoSpace"));
+                    var collected = new BenchMeasure?[DiskBenchmark.Tests.Length, 2];
+                    await Task.Run(() => DiskBenchmark.RunAsync(root, size, TimeSpan.FromSeconds(5),
+                        prepare: p => Dispatcher.UIThread.Post(() => Stage($"{Loc.T("SecDiskPerf")} · {Loc.T("BenchPreparing")} {p * 100:0} %")),
+                        running: (i, w) => Dispatcher.UIThread.Post(() =>
+                        {
+                            Stage($"{Loc.T("SecDiskPerf")} · {Loc.T(w ? "BenchWrite" : "BenchRead")} {DiskBenchmark.Tests[i].Id}");
+                            _progress.Value++;
+                        }),
+                        result: (i, w, m) => collected[i, w ? 1 : 0] = m,
+                        ct), ct);
+                    var disks = await Task.Run(StorageService.Collect, ct);
+                    var letter = root.TrimEnd('\\');
+                    var model = disks.FirstOrDefault(x => x.Volumes.Contains(letter, StringComparer.OrdinalIgnoreCase))?.Name;
+                    PerfResults.Disk = new DiskRun(model, (int)(size >> 20), collected);
+                    DiskRunStore.Last = PerfResults.Disk;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (UnauthorizedAccessException) { PerfResults.DiskError = Loc.T("BenchNoAccess"); }
+                catch (Exception ex) { PerfResults.DiskError = ex.Message; }
+                Render();
+            }
+
             _status.Text = Loc.T("PerfDone");
+            PerfResults.DurationSeconds = clock.Elapsed.TotalSeconds;
 
             // Новый полный прогон — новый run_id; JSON соберётся при отправке.
             PerfResults.RunId = RatingService.NewRunId();
@@ -232,6 +369,11 @@ public sealed class PerformancePage : UserControl
             _sensorTimer.Stop();
             PerfResults.MaxCpuTemp = _maxTemp;
             PerfResults.MaxCpuPower = _maxPower;
+            PerfResults.MaxCpuClock = _maxClock;
+            PerfResults.MaxGpuTemp = _maxGpuTemp;
+            PerfResults.MaxGpuPower = _maxGpuPower;
+            PerfResults.MaxGpuClock = _maxGpuClock;
+            _withGpu.IsEnabled = _withDisk.IsEnabled = true;
             _cts.Dispose();
             _cts = null;
             _progress.IsVisible = false;
@@ -271,6 +413,28 @@ public sealed class PerformancePage : UserControl
                            .Select(s => s.Value).Max();
             if (temp is float t) _maxTemp = Math.Max(_maxTemp ?? t, t);
             if (power is float p) _maxPower = Math.Max(_maxPower ?? p, p);
+
+            // Частота ядер (без «эффективной» и частоты шины)
+            var clockMax = cpu.Where(s => s.Type == SensorType.Clock && s.Value != null &&
+                                          s.Name.StartsWith("Core", StringComparison.OrdinalIgnoreCase) &&
+                                          !s.Name.Contains("Effective", StringComparison.OrdinalIgnoreCase) &&
+                                          !s.Name.Contains("Average", StringComparison.OrdinalIgnoreCase))
+                              .Select(s => s.Value).Max();
+            if (clockMax is float cl) _maxClock = Math.Max(_maxClock ?? cl, cl);
+
+            // Видеокарты
+            var gpu = data.Where(h => h.Type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
+                          .SelectMany(h => h.Sensors).Where(s => s.Value != null).ToList();
+            var gTemp = gpu.Where(s => s.Type == SensorType.Temperature && !SensorNames.IsThreshold(s.Name) &&
+                                       !s.Name.Contains("Hot Spot", StringComparison.OrdinalIgnoreCase) &&
+                                       !s.Name.Contains("Memory", StringComparison.OrdinalIgnoreCase))
+                           .Select(s => s.Value).Max();
+            var gPower = gpu.Where(s => s.Type == SensorType.Power).Select(s => s.Value).Max();
+            var gClock = gpu.Where(s => s.Type == SensorType.Clock && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
+                            .Select(s => s.Value).Max();
+            if (gTemp is float gt) _maxGpuTemp = Math.Max(_maxGpuTemp ?? gt, gt);
+            if (gPower is float gp) _maxGpuPower = Math.Max(_maxGpuPower ?? gp, gp);
+            if (gClock is float gc) _maxGpuClock = Math.Max(_maxGpuClock ?? gc, gc);
             RenderThermal();
         }
         catch { /* датчики не критичны */ }
@@ -314,12 +478,67 @@ public sealed class PerformancePage : UserControl
         _memTable.Children.Clear();
         _memTable.RowDefinitions.Clear();
         var mem = PerfResults.Memory;
-        string Gbs(double? v) => v is double d ? $"{d.ToString("0.0", c)} {Loc.T("UnitGBsLong")}" : "—";
+        string Gbs(double? gbs) => gbs is double gv ? $"{gv.ToString("0.0", c)} {Loc.T("UnitGBsLong")}" : "—";
         AddRow(_memTable, 0, Cell(Loc.T("MemRead"), Palette.Muted), Cell(Gbs(mem?.ReadGBs), Palette.Text, true));
         AddRow(_memTable, 1, Cell(Loc.T("MemWrite"), Palette.Muted), Cell(Gbs(mem?.WriteGBs), Palette.Text, true));
         AddRow(_memTable, 2, Cell(Loc.T("MemCopy"), Palette.Muted), Cell(Gbs(mem?.CopyGBs), Palette.Text, true));
         AddRow(_memTable, 3, Cell(Loc.T("MemLatency"), Palette.Muted),
             Cell(mem != null ? $"{mem.LatencyNs.ToString("0.0", c)} {Loc.T("UnitNs")}" : "—", Palette.Text, true));
+
+        // Видеокарта
+        var g = PerfResults.Gpu;
+        _tileGpu.Text = g != null ? g.Score.ToString("N0", c) : "—";
+        _tileGpuSub.Text = Loc.T("PointsUnit");
+        _gpuAdapter.Text = g != null
+            ? $"{g.Adapter.Name} · {(g.Adapter.DedicatedBytes >> 20).ToString("N0", c)} {Loc.T("UnitMB")}"
+            : PerfResults.GpuError != null ? $"{Loc.T("GpuError")}: {PerfResults.GpuError}" : Loc.T("GpuNotRun");
+        _gpuTable.Children.Clear();
+        _gpuTable.RowDefinitions.Clear();
+        AddRow(_gpuTable, 0, Head(""), Head(Loc.T("GpuValue"), true), Head(Loc.T("PointsUnit"), true));
+        int grow = 1;
+        foreach (var id in new[] { "fp32", "int32", "memory", "mandelbrot" })
+        {
+            var r = g?.Subtests.FirstOrDefault(x => x.Id == id);
+            AddRow(_gpuTable, grow++,
+                Cell(Loc.T("Gpu_" + id), Palette.Muted),
+                Cell(r != null ? $"{r.Value.ToString(r.Value >= 100 ? "N0" : "0.00", c)} {r.Unit}" : "—", Palette.Text, true),
+                Cell(r != null ? r.Score.ToString("N0", c) : "—", Palette.Text, true));
+        }
+        AddRow(_gpuTable, grow,
+            Cell(Loc.T("TotalScore"), Palette.Accent, bold: true),
+            Cell("", Palette.Text),
+            Cell(g != null ? g.Score.ToString("N0", c) : "—", Palette.Accent, true, true));
+        _vramButton.IsEnabled = _cts == null && !_vramRunning;
+        if (!_vramRunning)
+            _vramStatus.Text = PerfResults.Vram is { } vr
+                ? vr.Passed
+                    ? string.Format(Loc.T("VramOkFmt"), vr.TestedMb.ToString("N0", c), vr.Passes)
+                    : string.Format(Loc.T("VramBadFmt"), vr.Errors.ToString("N0", c), vr.TestedMb.ToString("N0", c))
+                : Loc.T("VramHint");
+        _vramStatus.Foreground = PerfResults.Vram is { Passed: false } ? new SolidColorBrush(Palette.BadColor)
+            : PerfResults.Vram is { Passed: true } ? new SolidColorBrush(Palette.GoodColor) : Palette.Muted;
+
+        // Накопитель
+        var disk = PerfResults.Disk;
+        var seq = disk?.Results[0, 0];
+        _tileDisk.Text = seq != null ? seq.MBps.ToString("N0", c) : "—";
+        _tileDiskSub.Text = $"{Loc.T("UnitMBsLong")} · SEQ1M Q8T1";
+        _diskModel.Text = disk != null
+            ? $"{SystemDrive.TrimEnd('\\')} · {disk.DiskModel ?? Loc.T("Unknown")} · {disk.FileSizeMiB} MiB"
+            : PerfResults.DiskError != null ? $"{Loc.T("BenchError")}: {PerfResults.DiskError}" : Loc.T("DiskNotRun");
+        _diskTable.Children.Clear();
+        _diskTable.RowDefinitions.Clear();
+        AddRow(_diskTable, 0, Head(""), Head(Loc.T("BenchRead"), true), Head(Loc.T("BenchWrite"), true));
+        for (int i = 0; i < DiskBenchmark.Tests.Length; i++)
+        {
+            var rr = disk?.Results[i, 0];
+            var ww = disk?.Results[i, 1];
+            string Mb(BenchMeasure? m) => m == null ? "—" : m.MBps.ToString(m.MBps >= 100 ? "N0" : "N2", c);
+            AddRow(_diskTable, i + 1,
+                Cell(DiskBenchmark.Tests[i].Id, Palette.Muted),
+                Cell(Mb(rr), Palette.Text, true),
+                Cell(Mb(ww), Palette.Text, true));
+        }
 
         RenderThermal();
         if (_cts == null) SetButton(running: false);
@@ -334,8 +553,45 @@ public sealed class PerformancePage : UserControl
         var power = _cts != null ? _maxPower : PerfResults.MaxCpuPower;
         if (temp is float t) parts.Add($"{Loc.T("MaxCpuTemp")}: {t.ToString("0", c)} °C");
         if (power is float p) parts.Add($"{Loc.T("MaxCpuPower")}: {p.ToString("0", c)} {Loc.T("UnitW")}");
+        var clockMax = _cts != null ? _maxClock : PerfResults.MaxCpuClock;
+        if (clockMax is float cl) parts.Add($"{Loc.T("MaxCoreClock")}: {cl.ToString("0", c)} {Loc.T("UnitMHz")}");
+        var gTemp = _cts != null ? _maxGpuTemp : PerfResults.MaxGpuTemp;
+        var gPower = _cts != null ? _maxGpuPower : PerfResults.MaxGpuPower;
+        if (gTemp is float gt) parts.Add($"{Loc.T("MaxGpuTemp")}: {gt.ToString("0", c)} °C");
+        if (gPower is float gp) parts.Add($"{Loc.T("MaxCpuPower")}: {gp.ToString("0", c)} {Loc.T("UnitW")}");
         _thermal.Text = string.Join("   ·   ", parts);
         _thermal.IsVisible = parts.Count > 0;
+    }
+
+    private static string SystemDrive => Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+
+    /// <summary>Проверка видеопамяти на ошибки (отдельно от прогона, около минуты).</summary>
+    private async Task VramTestAsync()
+    {
+        if (_vramRunning || _cts != null) return;
+        _vramRunning = true;
+        _vramButton.IsEnabled = false;
+        _start.IsEnabled = false;
+        _vramStatus.Foreground = Palette.Muted;
+        try
+        {
+            var result = await Task.Run(() => GpuBenchmark.TestVram(p => Dispatcher.UIThread.Post(() =>
+                _vramStatus.Text = string.Format(Loc.T("VramProgressFmt"), p * 100)), CancellationToken.None));
+            PerfResults.Vram = result;
+            // В ещё не отправленный результат прогона проверка попадёт автоматически.
+        }
+        catch (Exception ex)
+        {
+            _vramRunning = false;
+            Render();
+            _vramStatus.Text = $"{Loc.T("GpuError")}: {ex.Message}";
+            _vramStatus.Foreground = new SolidColorBrush(Palette.BadColor);
+            _start.IsEnabled = true;
+            return;
+        }
+        _vramRunning = false;
+        _start.IsEnabled = true;
+        Render();
     }
 
     // ---------- Рейтинг ProLoot ----------
@@ -391,9 +647,13 @@ public sealed class PerformancePage : UserControl
                 var payload = await Task.Run(() =>
                 {
                     var disks = StorageService.Collect();
-                    return RatingService.BuildPayload(runId, PerfResults.FinishedAt, cpu, PerfResults.CpuSingle, PerfResults.CpuMulti,
-                        Environment.ProcessorCount, PerfResults.MaxCpuTemp, PerfResults.MaxCpuPower, PerfResults.Memory,
-                        disks, DiskRunStore.Last, checks, lang);
+                    var data = new PerfRunData(runId, PerfResults.FinishedAt, PerfResults.DurationSeconds, cpu,
+                        PerfResults.CpuSingle, PerfResults.CpuMulti, Environment.ProcessorCount,
+                        PerfResults.MaxCpuTemp, PerfResults.MaxCpuPower, PerfResults.MaxCpuClock, PerfResults.Memory,
+                        PerfResults.Gpu, PerfResults.Vram, PerfResults.MaxGpuTemp, PerfResults.MaxGpuPower, PerfResults.MaxGpuClock,
+                        PerfResults.Disk ?? DiskRunStore.Last, PerfResults.IdleCpuLoad, PerfResults.PowerSource, PerfResults.PowerPlan,
+                        PerfResults.SensorsAvailable);
+                    return RatingService.BuildPayload(data, disks, checks, lang);
                 });
 
                 if (owner == null || !await ConsentDialog.AskAsync(owner, payload))
@@ -484,7 +744,7 @@ public sealed class PerformancePage : UserControl
             Spacing = 4,
             Children = { Ui.Text(titleKey, 13, Palette.Muted), value, sub },
         });
-        card.Margin = new Thickness(7, 0, 7, 0);
+        card.Margin = new Thickness(7, 0, 7, 14);
         card.Padding = new Thickness(18, 14);
         return card;
     }

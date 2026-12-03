@@ -24,6 +24,30 @@ public sealed class Submission
 
 public sealed record SubmitOutcome(SubmitState State, Submission? Submission, string? Error);
 
+/// <summary>Всё, что намерено за один полный прогон «Производительности».</summary>
+public sealed record PerfRunData(
+    string RunId,
+    DateTimeOffset FinishedAt,
+    double DurationSeconds,
+    IReadOnlyList<CpuResult> Cpu,
+    double? CpuSingle,
+    double? CpuMulti,
+    int ThreadsUsed,
+    float? MaxCpuTemp,
+    float? MaxCpuPower,
+    float? MaxCpuClock,
+    MemoryResult? Memory,
+    GpuResult? Gpu,
+    VramTestResult? Vram,
+    float? MaxGpuTemp,
+    float? MaxGpuPower,
+    float? MaxGpuClock,
+    DiskRun? Disk,
+    double? IdleCpuLoad,
+    string? PowerSource,
+    string? PowerPlan,
+    bool SensorsAvailable);
+
 /// <summary>
 /// Отправка результата в рейтинг ProLoot (POST /api/bench/results) и удаление.
 /// Повтор после ошибки отправляет тот же run_id и неизменный JSON.
@@ -91,14 +115,17 @@ public static class RatingService
     public static bool HasCompleteCpu(IReadOnlyList<CpuResult>? cpu) =>
         cpu != null && CpuIds.All(x => cpu.Any(c => c.Key == x.Key && c.SingleScore > 0 && c.MultiScore > 0));
 
-    public static string BuildPayload(
-        string runId, DateTimeOffset finishedAt,
-        IReadOnlyList<CpuResult> cpu, double? single, double? multi, int threadsUsed,
-        float? maxTemp, float? maxPower, MemoryResult? memory,
-        List<DiskHealth>? disks, DiskRun? diskRun,
+    public static string BuildPayload(PerfRunData d, List<DiskHealth>? disks,
         IReadOnlyDictionary<string, TestOutcome> checks, string language)
     {
         var system = SystemSnapshot.Collect(disks);
+        system["bios"] = RunInfo.Bios();
+        system["security"] = new JsonObject { ["vbs"] = RunInfo.VbsEnabled() };
+        var cpu = d.Cpu;
+        var single = d.CpuSingle;
+        var multi = d.CpuMulti;
+        var memory = d.Memory;
+        var diskRun = d.Disk;
 
         var subtests = new JsonArray();
         foreach (var (key, id) in CpuIds)
@@ -112,10 +139,11 @@ public static class RatingService
             });
         }
 
-        JsonObject? thermal = maxTemp == null && maxPower == null ? null : new JsonObject
+        JsonObject? thermal = d.MaxCpuTemp == null && d.MaxCpuPower == null && d.MaxCpuClock == null ? null : new JsonObject
         {
-            ["max_temp_c"] = maxTemp is float t ? Math.Round(t) : null,
-            ["max_power_w"] = maxPower is float p ? Math.Round(p) : null,
+            ["max_temp_c"] = d.MaxCpuTemp is float t ? Math.Round(t) : null,
+            ["max_power_w"] = d.MaxCpuPower is float p ? Math.Round(p) : null,
+            ["max_clock_mhz"] = d.MaxCpuClock is float f ? Math.Round(f) : null,
         };
 
         var results = new JsonObject
@@ -125,7 +153,7 @@ public static class RatingService
                 ["single"] = single is double s ? Math.Round(s) : null,
                 ["multi"] = multi is double m ? Math.Round(m) : null,
                 ["scaling"] = single is double s2 && multi is double m2 && s2 > 0 ? Math.Round(m2 / s2, 2) : null,
-                ["threads_used"] = threadsUsed,
+                ["threads_used"] = d.ThreadsUsed,
                 ["subtests"] = subtests,
                 ["thermal"] = thermal,
             },
@@ -137,7 +165,7 @@ public static class RatingService
                 ["latency_ns"] = Math.Round(memory.LatencyNs, 1),
             },
             ["storage"] = StorageResults(system["storage"]!.AsArray(), diskRun),
-            ["gpu"] = null,
+            ["gpu"] = GpuJson(d),
         };
 
         var checksJson = new JsonObject();
@@ -150,9 +178,9 @@ public static class RatingService
         var root = new JsonObject
         {
             ["schema"] = "proloot.bench.result",
-            ["schema_version"] = "1.0",
-            ["run_id"] = runId,
-            ["created_at"] = finishedAt.ToString("yyyy-MM-ddTHH:mm:sszzz"),
+            ["schema_version"] = "1.1",
+            ["run_id"] = d.RunId,
+            ["created_at"] = d.FinishedAt.ToString("yyyy-MM-ddTHH:mm:sszzz"),
             ["app"] = new JsonObject
             {
                 ["name"] = "ProLoot Tester",
@@ -165,7 +193,7 @@ public static class RatingService
                 ["cpu"] = PerfBenchmark.CpuMethodology,
                 ["memory"] = memory == null ? null : PerfBenchmark.MemoryMethodology,
                 ["storage"] = diskRun == null ? null : DiskBenchmark.Methodology,
-                ["gpu"] = null,
+                ["gpu"] = d.Gpu == null ? null : GpuBenchmark.Methodology,
             },
             ["client"] = new JsonObject
             {
@@ -173,11 +201,57 @@ public static class RatingService
                 ["consent"] = true,
                 ["is_admin"] = SensorService.IsAdmin,
             },
+            ["run"] = new JsonObject
+            {
+                ["duration_s"] = Math.Round(d.DurationSeconds),
+                ["idle_cpu_load_pct"] = d.IdleCpuLoad,
+                ["power_source"] = d.PowerSource,
+                ["power_plan"] = d.PowerPlan,
+                ["sensors_available"] = d.SensorsAvailable,
+            },
             ["system"] = system,
             ["results"] = results,
             ["checks"] = checksJson,
         };
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
+    }
+
+    private static JsonObject? GpuJson(PerfRunData d)
+    {
+        if (d.Gpu == null) return null;
+        var subtests = new JsonArray();
+        foreach (var t in d.Gpu.Subtests)
+            subtests.Add(new JsonObject
+            {
+                ["id"] = t.Id,
+                ["value"] = Math.Round(t.Value, 2),
+                ["unit"] = t.Unit,
+                ["score"] = Math.Round(t.Score),
+            });
+        return new JsonObject
+        {
+            ["adapter"] = new JsonObject
+            {
+                ["name"] = d.Gpu.Adapter.Name,
+                ["vendor_id"] = $"0x{d.Gpu.Adapter.VendorId:x4}",
+                ["vram_mb"] = (long)(d.Gpu.Adapter.DedicatedBytes >> 20),
+            },
+            ["score"] = Math.Round(d.Gpu.Score),
+            ["subtests"] = subtests,
+            ["thermal"] = d.MaxGpuTemp == null && d.MaxGpuPower == null && d.MaxGpuClock == null ? null : new JsonObject
+            {
+                ["max_temp_c"] = d.MaxGpuTemp is float t ? Math.Round(t) : null,
+                ["max_power_w"] = d.MaxGpuPower is float p ? Math.Round(p) : null,
+                ["max_core_clock_mhz"] = d.MaxGpuClock is float c ? Math.Round(c) : null,
+            },
+            ["vram_test"] = d.Vram == null ? null : new JsonObject
+            {
+                ["passed"] = d.Vram.Passed,
+                ["tested_mb"] = d.Vram.TestedMb,
+                ["errors"] = d.Vram.Errors,
+                ["passes"] = d.Vram.Passes,
+            },
+        };
     }
 
     private static readonly string[] ModeIds = ["seq1m_q8t1", "seq1m_q1t1", "rnd4k_q32t1", "rnd4k_q1t1", "rnd4k_q32t16"];

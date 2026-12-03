@@ -4,6 +4,7 @@ using Vortice.D3DCompiler;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
+using D3DMapFlags = Vortice.Direct3D11.MapFlags;
 
 namespace ProLootTester.Services;
 
@@ -82,9 +83,9 @@ public static class GpuBenchmark
         {
             using var adapter = PickAdapter(out Info);
             D3D11.D3D11CreateDevice(adapter, DriverType.Unknown, DeviceCreationFlags.None,
-                [FeatureLevel.Level_11_0], out var device, out var context).CheckError();
-            Device = device!;
-            Context = context!;
+                [FeatureLevel.Level_11_0], out ID3D11Device device, out ID3D11DeviceContext context).CheckError();
+            Device = device;
+            Context = context;
 
             _syncShader = Compile("""
                 RWStructuredBuffer<uint> Sync : register(u0);
@@ -117,14 +118,14 @@ public static class GpuBenchmark
             Context.CSSetUnorderedAccessView(0, _syncView);
             Context.Dispatch(1, 1, 1);
             Context.CopyResource(_syncStaging, _syncBuffer);
-            Context.Map(_syncStaging, 0, MapMode.Read, MapFlags.None);
+            Context.Map(_syncStaging, 0, MapMode.Read, D3DMapFlags.None);
             Context.Unmap(_syncStaging, 0);
         }
 
         public uint ReadUInt(ID3D11Buffer buffer, ID3D11Buffer staging)
         {
             Context.CopyResource(staging, buffer);
-            var mapped = Context.Map(staging, 0, MapMode.Read, MapFlags.None);
+            var mapped = Context.Map(staging, 0, MapMode.Read, D3DMapFlags.None);
             var value = (uint)Marshal.ReadInt32(mapped.DataPointer);
             Context.Unmap(staging, 0);
             return value;
