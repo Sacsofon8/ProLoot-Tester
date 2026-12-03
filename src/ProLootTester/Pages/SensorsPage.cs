@@ -48,6 +48,8 @@ public sealed class SensorsPage : UserControl
     private string _structure = "";
     private bool _busy;
     private bool _started;
+    private bool _showAll;
+    private readonly Button _showAllButton;
 
     public SensorsPage()
     {
@@ -62,13 +64,27 @@ public sealed class SensorsPage : UserControl
             new Tile { TitleKey = "TileDiskTemp", Pick = d => MaxOf(d, h => h.Type == HardwareType.Storage, SensorType.Temperature), Rate = v => Rate(v, 55, 65) },
         ];
 
-        var header = new StackPanel
+        _showAllButton = Ui.MakeButton("ShowAllSensors", "\uE71C", "pill");
+        _showAllButton.VerticalAlignment = VerticalAlignment.Center;
+        ToolTip.SetTip(_showAllButton, Loc.T("ShowAllSensorsTip"));
+        _showAllButton.Click += (_, _) =>
+        {
+            _showAll = !_showAll;
+            Ui.SetClass(_showAllButton, "active", _showAll);
+            _structure = "";
+            Rebuild();
+            ApplyValues();
+        };
+
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 20) };
+        DockPanel.SetDock(_showAllButton, Dock.Right);
+        header.Children.Add(_showAllButton);
+        header.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 14,
-            Margin = new Thickness(0, 0, 0, 20),
             Children = { Ui.IconBadge(Glyphs.Sensors, 44), Ui.PageTitle("NavSensors", "SensorsSubtitle") },
-        };
+        });
 
         var tileGrid = new UniformGrid { Columns = 3, Margin = new Thickness(-7, 0, -7, 14) };
         foreach (var t in _tiles) tileGrid.Children.Add(BuildTile(t));
@@ -121,7 +137,7 @@ public sealed class SensorsPage : UserControl
         try
         {
             _last = await Task.Run(SensorService.Instance.Read);
-            var structure = string.Join("|", _last.Select(h => h.Id + ":" + h.Sensors.Count));
+            var structure = _showAll + "|" + string.Join("|", _last.Select(h => h.Id + ":" + h.Sensors.Count(IsVisible)));
             if (structure != _structure)
             {
                 _structure = structure;
@@ -146,7 +162,7 @@ public sealed class SensorsPage : UserControl
                 refs.Value.Text = Format(s.Type, s.Value);
                 refs.Min.Text = Format(s.Type, s.Min);
                 refs.Max.Text = Format(s.Type, s.Max);
-                refs.Value.Foreground = s.Type == SensorType.Temperature && s.Value is float tv
+                refs.Value.Foreground = s.Type == SensorType.Temperature && s.Value is float tv && !SensorNames.IsThreshold(s.Name)
                     ? HealthBrush(hw.Type == HardwareType.Storage ? Rate(tv, 55, 65) : Rate(tv, 80, 95), Palette.Text)
                     : Palette.Text;
             }
@@ -166,7 +182,7 @@ public sealed class SensorsPage : UserControl
                     Health.Bad => Palette.BadColor,
                     _ => Palette.AccentColor,
                 });
-                t.Source.Text = r.Name;
+                t.Source.Text = SensorNames.Translate(r.Name);
             }
             else
             {
@@ -177,6 +193,22 @@ public sealed class SensorsPage : UserControl
                     : "NoData");
             }
         }
+    }
+
+    /// <summary>
+    /// В компактном виде скрываем служебные строки: десятки нулевых движков D3D,
+    /// общую память Windows и «Fullscreen FPS» без активной игры.
+    /// </summary>
+    private bool IsVisible(SensorReading s)
+    {
+        if (_showAll) return true;
+        if (s.Value == null) return false;
+        if (s.Name.StartsWith("D3D ", StringComparison.OrdinalIgnoreCase) &&
+            !s.Name.Equals("D3D 3D", StringComparison.OrdinalIgnoreCase)) return false;
+        if (s.Name.Contains("Shared Memory", StringComparison.OrdinalIgnoreCase)) return false;
+        if (s.Name.Equals("Fullscreen FPS", StringComparison.OrdinalIgnoreCase)) return false;
+        if (s.Type == SensorType.Factor && s.Value < 0) return false;
+        return true;
     }
 
     // ---------- Построение карточек ----------
@@ -190,6 +222,7 @@ public sealed class SensorsPage : UserControl
         int leftRows = 0, rightRows = 0;
         foreach (var hw in _last.OrderBy(h => HardwareOrder(h.Type)))
         {
+            if (!hw.Sensors.Any(IsVisible)) continue;
             var card = BuildCard(hw, out var weight);
             if (leftRows <= rightRows) { _left.Children.Add(card); leftRows += weight; }
             else { _right.Children.Add(card); rightRows += weight; }
@@ -220,7 +253,7 @@ public sealed class SensorsPage : UserControl
             Cell(Loc.T("ColMin"), Palette.Dim, 12, true), Cell(Loc.T("ColMax"), Palette.Dim, 12, true)));
 
         weight = 3;
-        foreach (var group in hw.Sensors.GroupBy(s => s.Type).OrderBy(g => Array.IndexOf(TypeOrder, g.Key)))
+        foreach (var group in hw.Sensors.Where(IsVisible).GroupBy(s => s.Type).OrderBy(g => Array.IndexOf(TypeOrder, g.Key)))
         {
             body.Children.Add(new TextBlock
             {
@@ -238,7 +271,9 @@ public sealed class SensorsPage : UserControl
                 var mn = Cell("—", Palette.Muted, 13, true);
                 var mx = Cell("—", Palette.Muted, 13, true);
                 _rows[s.Id] = new RowRefs(v, mn, mx);
-                body.Children.Add(Row(Cell(s.Name, Palette.Muted, 13), v, mn, mx));
+                var nameCell = Cell(SensorNames.Translate(s.Name), Palette.Muted, 13);
+                ToolTip.SetTip(nameCell, s.Name);
+                body.Children.Add(Row(nameCell, v, mn, mx));
                 weight++;
             }
         }
@@ -350,7 +385,7 @@ public sealed class SensorsPage : UserControl
                                                       x.Name.Equals(n, StringComparison.OrdinalIgnoreCase));
                 if (s != null) return s;
             }
-            var any = h.Sensors.FirstOrDefault(x => x.Type == type && x.Value != null);
+            var any = h.Sensors.FirstOrDefault(x => x.Type == type && x.Value != null && !SensorNames.IsThreshold(x.Name));
             if (any != null) return any;
         }
         return null;
@@ -361,7 +396,7 @@ public sealed class SensorsPage : UserControl
 
     private static SensorReading? MaxOf(List<HardwareReading> data, Func<HardwareReading, bool> hw, SensorType type) =>
         data.Where(hw).SelectMany(h => h.Sensors)
-            .Where(s => s.Type == type && s.Value != null)
+            .Where(s => s.Type == type && s.Value != null && !SensorNames.IsThreshold(s.Name))
             .MaxBy(s => s.Value);
 
     // ---------- Форматирование ----------

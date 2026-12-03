@@ -10,10 +10,11 @@
     <RootNamespace>ProLootTester</RootNamespace>
     <Product>ProLoot Tester</Product>
     <Company>ProLoot</Company>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Windows-only API calls are guarded with OperatingSystem.IsWindows() -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>

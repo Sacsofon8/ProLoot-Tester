@@ -127,98 +127,11 @@ public sealed class SystemPage : UserControl
         foreach (var section in _sections)
         {
             if (section.Rows.Count == 0) continue;
-            var card = BuildCard(section);
+            var card = Ui.InfoCard(section);
             var weight = section.Rows.Count + 2;
             if (leftRows <= rightRows) { _left.Children.Add(card); leftRows += weight; }
             else { _right.Children.Add(card); rightRows += weight; }
         }
-    }
-
-    private static Control BuildCard(InfoSection section)
-    {
-        var body = new StackPanel { Spacing = 7 };
-
-        var title = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 12,
-            Margin = new Thickness(0, 0, 0, 8),
-            Children =
-            {
-                Ui.IconBadge(section.Glyph, 32),
-                Ui.Text(section.TitleKey, 16, weight: FontWeight.SemiBold),
-            },
-        };
-        ((TextBlock)title.Children[1]).VerticalAlignment = VerticalAlignment.Center;
-        body.Children.Add(title);
-
-        foreach (var row in section.Rows)
-        {
-            if (row.IsHeader)
-            {
-                body.Children.Add(new TextBlock
-                {
-                    Text = row.Value(),
-                    FontSize = 13,
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = Palette.Purple,
-                    Margin = new Thickness(0, 8, 0, 0),
-                    TextWrapping = TextWrapping.Wrap,
-                });
-                continue;
-            }
-
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("170,*") };
-            var label = new TextBlock
-            {
-                Text = Loc.T(row.LabelKey!),
-                Foreground = Palette.Muted,
-                FontSize = 13,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 12, 0),
-            };
-            grid.Children.Add(label);
-
-            Control value;
-            if (row.Health == Health.None)
-            {
-                value = new SelectableTextBlock
-                {
-                    Text = row.Value(),
-                    FontSize = 13,
-                    Foreground = Palette.Text,
-                    TextWrapping = TextWrapping.Wrap,
-                };
-            }
-            else
-            {
-                var color = row.Health switch
-                {
-                    Health.Good => Palette.GoodColor,
-                    Health.Warn => Palette.WarnColor,
-                    _ => Palette.BadColor,
-                };
-                value = new Border
-                {
-                    Background = Palette.Chip(color),
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(8, 2),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    Child = new TextBlock
-                    {
-                        Text = row.Value(),
-                        FontSize = 12,
-                        FontWeight = FontWeight.SemiBold,
-                        Foreground = new SolidColorBrush(color),
-                    },
-                };
-            }
-            Grid.SetColumn(value, 1);
-            grid.Children.Add(value);
-            body.Children.Add(grid);
-        }
-
-        return Ui.Card(body);
     }
 
     private string BuildReportText()
