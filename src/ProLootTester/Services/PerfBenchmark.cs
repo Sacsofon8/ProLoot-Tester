@@ -37,15 +37,20 @@ public sealed class CpuWorkspace
 /// </summary>
 public static class PerfBenchmark
 {
+    /// <summary>Версии методик: результаты сравнимы только при совпадении версии.</summary>
+    public const string CpuMethodology = "cpu-1";
+    public const string MemoryMethodology = "mem-1";
+
     public static volatile int Sink;
 
     public static readonly CpuTest[] CpuTests =
     [
-        // Коэффициенты предварительные: после прогона на эталонном ПК будут уточнены.
-        new("CpuInteger", 1000.0 / 2_500_000, w => IntegerUnit(w.Ints)),
-        new("CpuFloat", 1000.0 / 900, _ => MandelbrotUnit()),
-        new("CpuSimd", 1000.0 / 600_000, w => SimdUnit(w.VecA, w.VecB)),
-        new("CpuSort", 1000.0 / 400, w => SortUnit(w.SortSource, w.SortWork)),
+        // Методика cpu-1. Эталон: AMD Ryzen 7 7800X3D (заводские настройки, DDR5-6400) = 1000 баллов
+        // на каждый подтест в 1 потоке. Коэффициент = 1000 / (единиц в секунду у эталона).
+        new("CpuInteger", 1000.0 / 535_000, w => IntegerUnit(w.Ints)),
+        new("CpuFloat", 1000.0 / 519.3, _ => MandelbrotUnit()),
+        new("CpuSimd", 1000.0 / 797_400, w => SimdUnit(w.VecA, w.VecB)),
+        new("CpuSort", 1000.0 / 435.2, w => SortUnit(w.SortSource, w.SortWork)),
     ];
 
     // ---------- Рабочие нагрузки ----------

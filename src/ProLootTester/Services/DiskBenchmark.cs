@@ -16,6 +16,9 @@ public sealed record BenchMeasure(double MBps, double Iops, double LatencyUs);
 /// </summary>
 public static class DiskBenchmark
 {
+    /// <summary>Версия методики теста накопителей.</summary>
+    public const string Methodology = "disk-1";
+
     public static readonly BenchTest[] Tests =
     [
         new("SEQ1M Q8T1", 1 << 20, 8, 1, false),
