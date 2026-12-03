@@ -22,8 +22,8 @@
 | Накопители: состояние (ресурс, наработка, ошибки, TBW, температура, оценка) и тест скорости SEQ/RND как в CrystalDiskMark | ✅ v0.4 |
 | Экран: цвета и битые пиксели, градиенты, шлейфы при движении, выбор монитора | ✅ v0.2 |
 | Клавиатура: полноразмерная схема, независимо от раскладки | ✅ v0.2 |
-| Звук и микрофон | ⏳ |
-| Камеры | ⏳ |
+| Звук и микрофон: каналы Л/П, развёртка 20 Гц–20 кГц, бас; уровень микрофона, запись и прослушивание | ✅ v0.5 |
+| Камеры: живое изображение, выбор режима, замер частоты кадров | ✅ v0.5 |
 | Стресс-тесты CPU / RAM / GPU / VRAM | ⏳ |
 | Отчёт | ⏳ |
 
@@ -44,4 +44,6 @@ dotnet publish src/ProLootTester/ProLootTester.csproj -c Release -r win-x64 --se
 ## Сторонние компоненты
 
 - [Avalonia UI](https://github.com/AvaloniaUI/Avalonia) — MIT
+- [NAudio](https://github.com/naudio/NAudio) — MIT
+- [FlashCap](https://github.com/kekyo/FlashCap) — Apache 2.0
 - [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) — MPL 2.0 (используется без изменений как библиотека)

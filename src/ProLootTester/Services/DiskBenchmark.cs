@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace ProLootTester.Services;
 
-public sealed record BenchTest(string Id, int BlockSize, int Queue, bool Random);
+public sealed record BenchTest(string Id, int BlockSize, int Queue, int Threads, bool Random);
 
 public sealed record BenchMeasure(double MBps, double Iops, double LatencyUs);
 
@@ -16,10 +16,12 @@ public static class DiskBenchmark
 {
     public static readonly BenchTest[] Tests =
     [
-        new("SEQ1M Q8T1", 1 << 20, 8, false),
-        new("SEQ1M Q1T1", 1 << 20, 1, false),
-        new("RND4K Q32T1", 4096, 32, true),
-        new("RND4K Q1T1", 4096, 1, true),
+        new("SEQ1M Q8T1", 1 << 20, 8, 1, false),
+        new("SEQ1M Q1T1", 1 << 20, 1, 1, false),
+        new("RND4K Q32T1", 4096, 32, 1, true),
+        new("RND4K Q1T1", 4096, 1, 1, true),
+        // Пиковая производительность (профиль «Peak» в CrystalDiskMark)
+        new("RND4K Q32T16", 4096, 32, 16, true),
     ];
 
     private const FileOptions NoBuffering = (FileOptions)0x20000000;
@@ -80,48 +82,133 @@ public static class DiskBenchmark
         }
     }
 
+    /// <summary>
+    /// Замер одного режима. Как в DiskSpd/CrystalDiskMark: «T» — число потоков, и каждый поток
+    /// держит «Q» запросов в очереди. Все продолжения одного потока выполняются строго на нём
+    /// (свой SynchronizationContext), поэтому T1 действительно однопоточный.
+    /// При Q1 используется синхронный ввод-вывод — минимальные накладные расходы на операцию.
+    /// </summary>
     private static async Task<BenchMeasure> MeasureAsync(string path, long size, BenchTest test, bool write, TimeSpan duration, CancellationToken ct)
     {
-        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, IoOptions);
-        var buffers = Enumerable.Range(0, test.Queue).Select(_ => new AlignedBuffer(test.BlockSize)).ToArray();
-        try
+        var useAsync = test.Queue > 1;
+        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite,
+            useAsync ? IoOptions : FileOptions.WriteThrough | NoBuffering);
+
+        long blocks = size / test.BlockSize;
+        long sequential = -1;
+        long ops = 0;
+        long latencyTicks = 0;
+        var deadline = Stopwatch.GetTimestamp() + (long)(duration.TotalSeconds * Stopwatch.Frequency);
+        var start = Stopwatch.GetTimestamp();
+
+        long NextOffset(System.Random rnd) =>
+            (test.Random ? rnd.NextInt64(blocks) : Interlocked.Increment(ref sequential) % blocks) * test.BlockSize;
+
+        bool TimeLeft() => Stopwatch.GetTimestamp() < deadline && !ct.IsCancellationRequested;
+
+        void ThreadBody(int threadIndex)
         {
-            foreach (var b in buffers) System.Random.Shared.NextBytes(b.GetSpan());
-
-            long blocks = size / test.BlockSize;
-            long sequential = -1;
-            long ops = 0;
-            long latencyTicks = 0;
-            var clock = Stopwatch.StartNew();
-
-            async Task Worker(int index)
+            var buffers = Enumerable.Range(0, test.Queue).Select(_ => new AlignedBuffer(test.BlockSize)).ToArray();
+            try
             {
-                var rnd = new System.Random(index * 7919 + 17);
-                var memory = buffers[index].Memory;
-                while (clock.Elapsed < duration && !ct.IsCancellationRequested)
+                foreach (var b in buffers) System.Random.Shared.NextBytes(b.GetSpan());
+
+                if (!useAsync)
                 {
-                    var block = test.Random ? rnd.NextInt64(blocks) : Interlocked.Increment(ref sequential) % blocks;
-                    var offset = block * test.BlockSize;
-                    var t0 = Stopwatch.GetTimestamp();
-                    if (write) await RandomAccess.WriteAsync(handle, memory, offset, ct);
-                    else await RandomAccess.ReadAsync(handle, memory, offset, ct);
-                    Interlocked.Add(ref latencyTicks, Stopwatch.GetTimestamp() - t0);
-                    Interlocked.Increment(ref ops);
+                    // Q1: обычный синхронный ReadFile/WriteFile в цикле
+                    var rnd = new System.Random(threadIndex * 7919 + 17);
+                    var span = buffers[0].GetSpan();
+                    long localOps = 0, localLatency = 0;
+                    while (TimeLeft())
+                    {
+                        var offset = NextOffset(rnd);
+                        var t0 = Stopwatch.GetTimestamp();
+                        if (write) RandomAccess.Write(handle, span, offset);
+                        else RandomAccess.Read(handle, span, offset);
+                        localLatency += Stopwatch.GetTimestamp() - t0;
+                        localOps++;
+                    }
+                    Interlocked.Add(ref ops, localOps);
+                    Interlocked.Add(ref latencyTicks, localLatency);
+                    return;
                 }
+
+                SingleThreadContext.Run(async () =>
+                {
+                    async Task Slot(int slot)
+                    {
+                        var rnd = new System.Random((threadIndex * 64 + slot) * 7919 + 17);
+                        var memory = buffers[slot].Memory;
+                        while (TimeLeft())
+                        {
+                            var offset = NextOffset(rnd);
+                            var t0 = Stopwatch.GetTimestamp();
+                            if (write) await RandomAccess.WriteAsync(handle, memory, offset);
+                            else await RandomAccess.ReadAsync(handle, memory, offset);
+                            // Мы снова в «своём» потоке — счётчики можно менять без блокировок,
+                            // но потоков T несколько, поэтому общие суммы — через Interlocked.
+                            Interlocked.Add(ref latencyTicks, Stopwatch.GetTimestamp() - t0);
+                            Interlocked.Increment(ref ops);
+                        }
+                    }
+                    await Task.WhenAll(Enumerable.Range(0, test.Queue).Select(Slot));
+                });
             }
-
-            await Task.WhenAll(Enumerable.Range(0, test.Queue).Select(Worker));
-            ct.ThrowIfCancellationRequested();
-
-            var seconds = clock.Elapsed.TotalSeconds;
-            var mbps = ops * (double)test.BlockSize / 1_000_000 / seconds;
-            var iops = ops / seconds;
-            var latencyUs = ops > 0 ? latencyTicks / (double)ops / Stopwatch.Frequency * 1_000_000 : 0;
-            return new BenchMeasure(mbps, iops, latencyUs);
+            finally
+            {
+                foreach (var b in buffers) ((IDisposable)b).Dispose();
+            }
         }
-        finally
+
+        var threads = Enumerable.Range(0, test.Threads).Select(i =>
         {
-            foreach (var b in buffers) ((IDisposable)b).Dispose();
+            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var thread = new Thread(() =>
+            {
+                try { ThreadBody(i); tcs.SetResult(); }
+                catch (Exception ex) { tcs.SetException(ex); }
+            })
+            { IsBackground = true, Name = $"Bench T{i}", Priority = ThreadPriority.AboveNormal };
+            thread.Start();
+            return tcs.Task;
+        }).ToArray();
+
+        await Task.WhenAll(threads);
+        ct.ThrowIfCancellationRequested();
+
+        var seconds = (Stopwatch.GetTimestamp() - start) / (double)Stopwatch.Frequency;
+        var mbps = ops * (double)test.BlockSize / 1_000_000 / seconds;
+        var iops = ops / seconds;
+        var latencyUs = ops > 0 ? latencyTicks / (double)ops / Stopwatch.Frequency * 1_000_000 : 0;
+        return new BenchMeasure(mbps, iops, latencyUs);
+    }
+
+    /// <summary>Однопоточный SynchronizationContext: все продолжения await выполняются в текущем потоке.</summary>
+    private sealed class SingleThreadContext : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback, object?)> _queue = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
+
+        public static void Run(Func<Task> body)
+        {
+            var previous = Current;
+            var context = new SingleThreadContext();
+            SetSynchronizationContext(context);
+            try
+            {
+                var task = body();
+                task.ContinueWith(_ => context._queue.CompleteAdding(), TaskScheduler.Default);
+                foreach (var (callback, state) in context._queue.GetConsumingEnumerable())
+                    callback(state);
+                task.GetAwaiter().GetResult();
+            }
+            finally
+            {
+                SetSynchronizationContext(previous);
+            }
         }
     }
 

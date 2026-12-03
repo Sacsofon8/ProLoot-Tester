@@ -30,8 +30,8 @@ public partial class MainWindow : Window
             new("NavStorage", Glyphs.Storage, () => new StoragePage()),
             new("NavDisplay", Glyphs.Display, () => new DisplayPage()),
             new("NavKeyboard", Glyphs.Keyboard, () => new KeyboardPage()),
-            new("NavAudio", Glyphs.Audio, () => new PlaceholderPage("NavAudio", Glyphs.Audio)),
-            new("NavCameras", Glyphs.Camera, () => new PlaceholderPage("NavCameras", Glyphs.Camera)),
+            new("NavAudio", Glyphs.Audio, () => new AudioPage()),
+            new("NavCameras", Glyphs.Camera, () => new CameraPage()),
             new("NavStress", Glyphs.Stress, () => new PlaceholderPage("NavStress", Glyphs.Stress)),
             new("NavReport", Glyphs.Report, () => new PlaceholderPage("NavReport", Glyphs.Report)),
         ];
