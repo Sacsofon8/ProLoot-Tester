@@ -1,0 +1,118 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ProLootTester.App"
+             RequestedThemeVariant="Dark">
+
+  <!-- Палитра pro-loot.store -->
+  <Application.Resources>
+    <SolidColorBrush x:Key="BgBrush" Color="#101014" />
+    <SolidColorBrush x:Key="SidebarBrush" Color="#141119" />
+    <SolidColorBrush x:Key="CardBrush" Color="#1A1622" />
+    <SolidColorBrush x:Key="LineBrush" Color="#2E2838" />
+    <SolidColorBrush x:Key="TextBrush" Color="#F5F4F7" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#B7AFC3" />
+    <SolidColorBrush x:Key="DimBrush" Color="#777080" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#F1DC39" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#21172B" />
+    <SolidColorBrush x:Key="PurpleBrush" Color="#A07AB3" />
+    <SolidColorBrush x:Key="NavHoverBrush" Color="#1E1927" />
+    <SolidColorBrush x:Key="NavActiveBrush" Color="#25172E" />
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#F1DC39" RegionColor="#101014" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+
+    <!-- Пункты бокового меню -->
+    <Style Selector="RadioButton.nav">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}"
+                  CornerRadius="8"
+                  Padding="12,9">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              Foreground="{TemplateBinding Foreground}"
+                              HorizontalAlignment="Left" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.nav:pointerover">
+      <Setter Property="Background" Value="{StaticResource NavHoverBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="RadioButton.nav:checked">
+      <Setter Property="Background" Value="{StaticResource NavActiveBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    </Style>
+
+    <!-- Жёлтая кнопка, как «Найти» на сайте -->
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#F7E66B" />
+      <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#D9C52F" />
+      <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+    </Style>
+
+    <!-- Контурная кнопка, как «Войти» на сайте -->
+    <Style Selector="Button.ghost">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource NavHoverBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource PurpleBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <!-- Переключатель языка -->
+    <Style Selector="Button.lang">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="0,5" />
+      <Setter Property="Width" Value="56" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.lang:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource NavHoverBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.lang.active">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.lang.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#F7E66B" />
+      <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+    </Style>
+  </Application.Styles>
+</Application>

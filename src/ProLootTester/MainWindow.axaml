@@ -1,0 +1,47 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ProLootTester.MainWindow"
+        Title="ProLoot Tester"
+        Width="1180" Height="760"
+        MinWidth="960" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Icon="/Assets/app.ico"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextBrush}">
+
+  <Grid ColumnDefinitions="248,*">
+
+    <!-- Боковое меню -->
+    <Border Grid.Column="0"
+            Background="{StaticResource SidebarBrush}"
+            BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="0,0,1,0">
+      <DockPanel Margin="14,18,14,16">
+
+        <!-- Логотип -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="6,0,0,26">
+          <Image Source="/Assets/logo.png" Width="42" Height="42" />
+          <StackPanel VerticalAlignment="Center" Spacing="1">
+            <TextBlock FontSize="19" FontWeight="Black"><Run Text="PRO" /><Run Text="LOOT" Foreground="{StaticResource AccentBrush}" /></TextBlock>
+            <TextBlock x:Name="TaglineText" FontSize="10" FontWeight="SemiBold"
+                       Foreground="{StaticResource DimBrush}" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Язык и версия -->
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="6,12,0,0">
+          <TextBlock x:Name="LanguageLabel" FontSize="11" Foreground="{StaticResource DimBrush}" />
+          <StackPanel x:Name="LanguagePanel" Orientation="Horizontal" Spacing="6" />
+          <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="0,6,0,0" />
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="NavPanel" Spacing="3" />
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <!-- Текущий раздел -->
+    <ContentControl Grid.Column="1" x:Name="PageHost" />
+  </Grid>
+</Window>
