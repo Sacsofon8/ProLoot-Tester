@@ -220,13 +220,13 @@ public static class RatingService
     {
         if (d.Gpu == null) return null;
         var subtests = new JsonArray();
-        foreach (var t in d.Gpu.Subtests)
+        foreach (var sub in d.Gpu.Subtests)
             subtests.Add(new JsonObject
             {
-                ["id"] = t.Id,
-                ["value"] = Math.Round(t.Value, 2),
-                ["unit"] = t.Unit,
-                ["score"] = Math.Round(t.Score),
+                ["id"] = sub.Id,
+                ["value"] = Math.Round(sub.Value, 2),
+                ["unit"] = sub.Unit,
+                ["score"] = Math.Round(sub.Score),
             });
         return new JsonObject
         {
