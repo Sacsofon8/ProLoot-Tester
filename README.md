@@ -24,8 +24,8 @@
 | Клавиатура: полноразмерная схема, независимо от раскладки | ✅ v0.2 |
 | Звук и микрофон: каналы Л/П, развёртка 20 Гц–20 кГц, бас; уровень микрофона, запись и прослушивание | ✅ v0.5 |
 | Камеры: живое изображение, выбор режима, замер частоты кадров | ✅ v0.5 |
-| Производительность: баллы CPU (1 поток / все потоки), скорость и задержка памяти | ✅ v0.6 |
-| Производительность видеокарты | ⏳ |
+| Производительность: баллы CPU (1 поток / все потоки), скорость и задержка памяти, системный накопитель в общем прогоне | ✅ v0.6–0.8 |
+| Производительность видеокарты (Direct3D 11: FP32, INT32, видеопамять, тяжёлый шейдер) и проверка видеопамяти на ошибки | ✅ v0.8 |
 | Стресс-тесты CPU / RAM / GPU / VRAM | ⏳ |
 | Отчёт | ⏳ |
 
@@ -56,4 +56,5 @@ dotnet publish src/ProLootTester/ProLootTester.csproj -c Release -r win-x64 --se
 - [Avalonia UI](https://github.com/AvaloniaUI/Avalonia) — MIT
 - [NAudio](https://github.com/naudio/NAudio) — MIT
 - [FlashCap](https://github.com/kekyo/FlashCap) — Apache 2.0
+- [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) — MIT
 - [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) — MPL 2.0 (используется без изменений как библиотека)
