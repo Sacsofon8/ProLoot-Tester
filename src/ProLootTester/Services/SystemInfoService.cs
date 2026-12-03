@@ -118,7 +118,18 @@ public static class SystemInfoService
         catch { return 0; }
     }
 
-    private static string Clean(string s) => s is "To Be Filled By O.E.M." or "Default string" or "System Product Name" or "0" ? "" : s;
+    private static readonly string[] Junk =
+        ["To Be Filled By O.E.M.", "To be filled by O.E.M.", "Default string", "System Product Name",
+         "System manufacturer", "System Serial Number", "Not Applicable", "None", "O.E.M."];
+
+    /// <summary>Убирает заглушки производителей («Default string» и т. п.), в том числе внутри строки.</summary>
+    private static string Clean(string s)
+    {
+        if (string.IsNullOrWhiteSpace(s) || s == "0") return "";
+        foreach (var j in Junk)
+            s = s.Replace(j, "", StringComparison.OrdinalIgnoreCase);
+        return s.Trim(' ', '-', '_', ',', '.');
+    }
 
     // ---------- Sections ----------
 
@@ -127,15 +138,17 @@ public static class SystemInfoService
         var cs = First("SELECT Manufacturer, Model FROM Win32_ComputerSystem");
         var product = First("SELECT Version FROM Win32_ComputerSystemProduct");
         var bios = First("SELECT SerialNumber, SMBIOSBIOSVersion FROM Win32_BIOS");
+        var board = First("SELECT Manufacturer, Product FROM Win32_BaseBoard");
 
         var model = Clean(Str(cs, "Model"));
         var friendly = Clean(Str(product, "Version")); // у Lenovo здесь «ThinkPad T14 Gen 2»
-        if (friendly.Length > 3 && !model.Contains(friendly, StringComparison.OrdinalIgnoreCase))
+        if (friendly.Contains(' ') && !model.Contains(friendly, StringComparison.OrdinalIgnoreCase))
             model = string.IsNullOrEmpty(model) ? friendly : $"{friendly} ({model})";
 
         return new InfoSection("SecComputer", Glyphs.Computer)
             .AddText("Manufacturer", Clean(Str(cs, "Manufacturer")))
             .AddText("Model", model)
+            .AddText("Motherboard", Clean($"{Clean(Str(board, "Manufacturer"))} {Clean(Str(board, "Product"))}"))
             .AddText("SerialNumber", Clean(Str(bios, "SerialNumber")))
             .AddText("BiosVersion", Str(bios, "SMBIOSBIOSVersion"));
     }
@@ -162,7 +175,7 @@ public static class SystemInfoService
         catch { /* ignore */ }
 
         return new InfoSection("SecOs", Glyphs.Os)
-            .AddText("Edition", Str(os, "Caption").Replace("Microsoft ", ""))
+            .AddText("Edition", Str(os, "Caption").Replace("Microsoft ", "").Replace("Майкрософт ", "").Replace("Майкрософт ", ""))
             .AddText("Build", displayVersion.Length > 0 ? displayVersion : Str(os, "Version"))
             .AddText("Architecture", Str(os, "OSArchitecture"))
             .AddText("InstallDate", installDate);
@@ -211,7 +224,7 @@ public static class SystemInfoService
     {
         var section = new InfoSection("SecRam", Glyphs.Ram);
         var cs = First("SELECT TotalPhysicalMemory FROM Win32_ComputerSystem");
-        var modules = Query("SELECT Capacity, Speed, ConfiguredClockSpeed, Manufacturer, PartNumber, DeviceLocator, SMBIOSMemoryType FROM Win32_PhysicalMemory");
+        var modules = Query("SELECT Capacity, Speed, ConfiguredClockSpeed, Manufacturer, PartNumber, DeviceLocator, BankLabel, SMBIOSMemoryType FROM Win32_PhysicalMemory");
 
         var installed = modules.Sum(m => Num(m, "Capacity"));
         var visible = Num(cs, "TotalPhysicalMemory");
@@ -220,7 +233,10 @@ public static class SystemInfoService
 
         foreach (var m in modules)
         {
-            var slot = Str(m, "DeviceLocator");
+            // DeviceLocator у многих плат одинаковый («DIMM 1»), канал различается в BankLabel
+            var bank = Clean(Str(m, "BankLabel"));
+            var locator = Clean(Str(m, "DeviceLocator"));
+            var slot = string.Join(" · ", new[] { bank, locator }.Where(x => x.Length > 0).Distinct());
             var cap = Num(m, "Capacity");
             var type = MemoryType(Num(m, "SMBIOSMemoryType"));
             var speed = Num(m, "ConfiguredClockSpeed");
@@ -239,7 +255,11 @@ public static class SystemInfoService
     private static InfoSection Gpu()
     {
         var section = new InfoSection("SecGpu", Glyphs.Gpu);
-        var gpus = Query("SELECT Name, AdapterRAM, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate FROM Win32_VideoController");
+        var all = Query("SELECT Name, AdapterRAM, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate, PNPDeviceID FROM Win32_VideoController");
+        // Виртуальные адаптеры (Virtual Desktop, Parsec, удалённый рабочий стол) не являются железом:
+        // у настоящих видеокарт PNPDeviceID начинается с PCI\.
+        var gpus = all.Where(g => Str(g, "PNPDeviceID").StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (gpus.Count == 0) gpus = all;
         foreach (var g in gpus)
         {
             var name = Str(g, "Name");

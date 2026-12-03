@@ -114,5 +114,63 @@
       <Setter Property="Background" Value="#F7E66B" />
       <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
     </Style>
+
+    <!-- Выбор монитора и прочие «таблетки» -->
+    <Style Selector="Button.pill">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,7" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.pill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource NavHoverBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.pill.active">
+      <Setter Property="Background" Value="{StaticResource NavActiveBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.pill.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource NavActiveBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    </Style>
+
+    <!-- Отметка результата теста -->
+    <Style Selector="Button.result">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.result:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource NavHoverBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.result.good-on">
+      <Setter Property="Background" Value="#1B2E23" />
+      <Setter Property="BorderBrush" Value="#4ADE80" />
+      <Setter Property="Foreground" Value="#4ADE80" />
+    </Style>
+    <Style Selector="Button.result.good-on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#21382A" />
+      <Setter Property="Foreground" Value="#4ADE80" />
+    </Style>
+    <Style Selector="Button.result.bad-on">
+      <Setter Property="Background" Value="#341C21" />
+      <Setter Property="BorderBrush" Value="#F2555A" />
+      <Setter Property="Foreground" Value="#F2555A" />
+    </Style>
+    <Style Selector="Button.result.bad-on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3E2127" />
+      <Setter Property="Foreground" Value="#F2555A" />
+    </Style>
   </Application.Styles>
 </Application>

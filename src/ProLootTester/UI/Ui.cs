@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using ProLootTester.Localization;
+using ProLootTester.Services;
 
 namespace ProLootTester.UI;
 
@@ -84,5 +85,40 @@ public static class Ui
         sp.Children.Add(Text(titleKey, 28, weight: FontWeight.Bold));
         if (subtitleKey != null) sp.Children.Add(Text(subtitleKey, 14, Palette.Muted));
         return sp;
+    }
+
+    public static void SetClass(StyledElement el, string cls, bool on)
+    {
+        if (on && !el.Classes.Contains(cls)) el.Classes.Add(cls);
+        if (!on) el.Classes.Remove(cls);
+    }
+
+    /// <summary>Кнопки «Всё в порядке» / «Есть проблема» для ручного теста.</summary>
+    public static Control ResultBar(string testId)
+    {
+        var ok = MakeButton("ResultOk", "\uE73E", "result");
+        var bad = MakeButton("ResultBad", "\uE711", "result");
+
+        void Sync()
+        {
+            var r = TestResults.Get(testId);
+            SetClass(ok, "good-on", r == TestOutcome.Passed);
+            SetClass(bad, "bad-on", r == TestOutcome.Failed);
+        }
+
+        ok.Click += (_, _) => TestResults.Set(testId, TestOutcome.Passed);
+        bad.Click += (_, _) => TestResults.Set(testId, TestOutcome.Failed);
+        TestResults.Changed += Sync;
+        Sync();
+
+        var label = Text("Result", 13, Palette.Muted);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.TextWrapping = TextWrapping.NoWrap;
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children = { label, ok, bad },
+        };
     }
 }
