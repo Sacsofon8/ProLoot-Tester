@@ -29,7 +29,7 @@ public sealed class StoragePage : UserControl
     private bool _loading;
 
     // Тест скорости
-    private readonly StackPanel _driveButtons = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    private readonly WrapPanel _driveButtons = new() { Orientation = Orientation.Horizontal };
     private readonly StackPanel _sizeButtons = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly Button _startBench;
     private readonly TextBlock _benchStatus = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
@@ -83,7 +83,7 @@ public sealed class StoragePage : UserControl
         };
 
         Loc.Bind(_healthStatus, "StorageLoading");
-        Loc.Changed += () => { BuildBanners(); RenderHealth(); RenderBench(); };
+        Loc.Changed += () => { BuildBanners(); RenderHealth(); RenderBench(); BuildDriveButtons(); };
         AttachedToVisualTree += async (_, _) =>
         {
             BuildBanners();
@@ -112,6 +112,7 @@ public sealed class StoragePage : UserControl
             _healthStatus.IsVisible = false;
         }
         RenderHealth();
+        BuildDriveButtons();
     }
 
     private void RenderHealth()
@@ -242,7 +243,7 @@ public sealed class StoragePage : UserControl
             Spacing = 10,
             Children =
             {
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { driveLabel, _driveButtons } },
+                new DockPanel { Children = { driveLabel, _driveButtons } },
                 new StackPanel { Orientation = Orientation.Horizontal, Children = { sizeLabel, _sizeButtons } },
                 new StackPanel
                 {
@@ -324,9 +325,25 @@ public sealed class StoragePage : UserControl
         foreach (var d in drives)
         {
             var name = d.Name;
-            var b = new Button { Content = $"{name.TrimEnd('\\')}  ·  {Fmt.DiskSize(d.AvailableFreeSpace)} / {Fmt.DiskSize(d.TotalSize)}" };
-            ToolTip.SetTip(b, string.IsNullOrEmpty(d.VolumeLabel) ? name : d.VolumeLabel);
+            var letter = name.TrimEnd('\\');
+            // Какой физический накопитель стоит за буквой раздела
+            var disk = _disks?.FirstOrDefault(x => x.Volumes.Contains(letter, StringComparer.OrdinalIgnoreCase))?.Name;
+            var title = new TextBlock
+            {
+                Text = disk != null ? $"{letter}  ·  {disk}" : letter,
+                FontSize = 13,
+                FontWeight = FontWeight.SemiBold,
+            };
+            var free = new TextBlock
+            {
+                Text = string.Format(Loc.T("FreeOfFmt"), Fmt.DiskSize(d.AvailableFreeSpace), Fmt.DiskSize(d.TotalSize)),
+                FontSize = 11,
+                Opacity = 0.75,
+            };
+            var b = new Button { Content = new StackPanel { Spacing = 1, Children = { title, free } } };
+            ToolTip.SetTip(b, string.IsNullOrEmpty(d.VolumeLabel) ? letter : $"{letter} {d.VolumeLabel}");
             b.Classes.Add("pill");
+            b.Margin = new Thickness(0, 0, 8, 8);
             Ui.SetClass(b, "active", name == _drive);
             b.Click += (_, _) =>
             {

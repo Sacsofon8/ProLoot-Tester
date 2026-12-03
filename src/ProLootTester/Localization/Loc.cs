@@ -288,6 +288,7 @@ public static class Loc
                              "Reads and writes bypassing the Windows cache, like CrystalDiskMark. Each measurement takes 5 seconds.",
                              "CrystalDiskMark сияқты Windows кэшін айналып өтіп оқу және жазу. Әр өлшеу 5 секундқа созылады."),
         ["BenchDrive"] = ("Диск", "Drive", "Диск"),
+        ["FreeOfFmt"] = ("свободно {0} из {1}", "{0} free of {1}", "{1} ішінен {0} бос"),
         ["BenchSize"] = ("Размер файла", "File size", "Файл өлшемі"),
         ["BenchStart"] = ("Запустить тест", "Start test", "Тестті бастау"),
         ["BenchStop"] = ("Остановить", "Stop", "Тоқтату"),
