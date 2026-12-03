@@ -10,7 +10,7 @@
     <RootNamespace>ProLootTester</RootNamespace>
     <Product>ProLoot Tester</Product>
     <Company>ProLoot</Company>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
@@ -26,7 +26,8 @@
     <PackageReference Include="Avalonia" Version="11.3.0" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />
-    <PackageReference Include="System.Management" Version="10.0.0" />
+    <PackageReference Include="System.Management" Version="10.0.3" />
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <!-- Закрывает CVE-2026-39959 в зависимости Avalonia (DBus, используется только на Linux) -->
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
   </ItemGroup>

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -27,11 +26,13 @@ public sealed class MotionTestControl : Control
     private static readonly IBrush AccentBrush = new SolidColorBrush(Color.Parse("#F1DC39"));
     private static readonly Typeface Font = new("Segoe UI", FontStyle.Normal, FontWeight.SemiBold);
 
-    private readonly Stopwatch _clock = Stopwatch.StartNew();
     private long _frame;
     private long _framesAtMark;
     private double _markTime;
-    private double _fps = 60;
+    private double _fps;
+    private double? _t0;
+    private double _now;
+    private readonly double[] _rowTime = new double[Divisors.Length];
     private bool _running;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -52,15 +53,25 @@ public sealed class MotionTestControl : Control
         if (_running) TopLevel.GetTopLevel(this)?.RequestAnimationFrame(OnFrame);
     }
 
-    private void OnFrame(TimeSpan _)
+    /// <summary>
+    /// Положение считается от времени кадра, которое передаёт движок отрисовки,
+    /// поэтому скорость постоянна и не зависит от замера FPS.
+    /// Ряд «1/2» обновляет позицию на каждом 2-м кадре, ряд «1/4» — на каждом 4-м.
+    /// </summary>
+    private void OnFrame(TimeSpan frameTime)
     {
+        _t0 ??= frameTime.TotalSeconds;
+        _now = frameTime.TotalSeconds - _t0.Value;
+
+        for (int i = 0; i < Divisors.Length; i++)
+            if (_frame % Divisors[i] == 0) _rowTime[i] = _now;
         _frame++;
-        var t = _clock.Elapsed.TotalSeconds;
-        if (t - _markTime >= 1)
+
+        if (_now - _markTime >= 1)
         {
-            _fps = (_frame - _framesAtMark) / (t - _markTime);
+            _fps = (_frame - _framesAtMark) / (_now - _markTime);
             _framesAtMark = _frame;
-            _markTime = t;
+            _markTime = _now;
         }
         InvalidateVisual();
         RequestFrame();
@@ -74,7 +85,7 @@ public sealed class MotionTestControl : Control
         var footerH = 56.0;
         var bandH = (b.Height - footerH) / Divisors.Length;
         var size = Math.Min(110, bandH * 0.55);
-        var fps = Math.Max(_fps, 1);
+        var fps = _fps;
 
         for (int i = 0; i < Divisors.Length; i++)
         {
@@ -82,12 +93,12 @@ public sealed class MotionTestControl : Control
             ctx.FillRectangle(i % 2 == 0 ? BandA : BandB, new Rect(0, y0, b.Width, bandH));
 
             var div = Divisors[i];
-            var quantized = _frame / div * div; // кадр, на котором объект последний раз сдвигался
             var travel = b.Width + size;
-            var x = quantized / fps * SpeedPxPerSec % travel - size;
+            var x = _rowTime[i] * SpeedPxPerSec % travel - size;
             ctx.DrawImage(Logo, new Rect(x, y0 + (bandH - size) / 2, size, size));
 
-            DrawText(ctx, $"{fps / div:0} {Loc.T("FramesPerSec")}", 22, i == 0 ? AccentBrush : TextBrush, new Point(28, y0 + 18));
+            var label = fps > 0 ? $"{fps / div:0} {Loc.T("FramesPerSec")}" : $"1/{div}";
+            DrawText(ctx, label, 22, i == 0 ? AccentBrush : TextBrush, new Point(28, y0 + 18));
         }
 
         DrawText(ctx, $"{Loc.T("MeasuredFps")}: {fps:0} {Loc.T("FramesPerSec")}   ·   960 px/s", 15, MutedBrush,

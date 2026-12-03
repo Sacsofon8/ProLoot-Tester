@@ -26,7 +26,7 @@ public partial class MainWindow : Window
         PageDef[] defs =
         [
             new("NavSystem", Glyphs.System, () => new SystemPage()),
-            new("NavSensors", Glyphs.Sensors, () => new PlaceholderPage("NavSensors", Glyphs.Sensors)),
+            new("NavSensors", Glyphs.Sensors, () => new SensorsPage()),
             new("NavStorage", Glyphs.Storage, () => new PlaceholderPage("NavStorage", Glyphs.Storage)),
             new("NavDisplay", Glyphs.Display, () => new DisplayPage()),
             new("NavKeyboard", Glyphs.Keyboard, () => new KeyboardPage()),
