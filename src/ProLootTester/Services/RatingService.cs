@@ -1,0 +1,358 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace ProLootTester.Services;
+
+public enum SubmitState { Accepted, PendingReview, Rejected, RateLimited, NetworkError, Deleted }
+
+/// <summary>Сохранённый локально ответ сервера по одной отправке.</summary>
+public sealed class Submission
+{
+    public string RunId { get; set; } = "";
+    public string? Id { get; set; }
+    public string? Url { get; set; }
+    public string? Status { get; set; }
+    public string? DeleteToken { get; set; }
+    public double? Percentile { get; set; }
+    public DateTimeOffset SubmittedAt { get; set; }
+    public bool Deleted { get; set; }
+}
+
+public sealed record SubmitOutcome(SubmitState State, Submission? Submission, string? Error);
+
+/// <summary>
+/// Отправка результата в рейтинг ProLoot (POST /api/bench/results) и удаление.
+/// Повтор после ошибки отправляет тот же run_id и неизменный JSON.
+/// </summary>
+public static class RatingService
+{
+    public const string Endpoint = "https://pro-loot.store/api/bench/results";
+    public const string RatingPage = "https://pro-loot.store/important/system-rating";
+
+    private static readonly HttpClient Http = CreateClient();
+
+    private static string Folder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ProLootTester");
+
+    private static string SubmissionsFolder => Path.Combine(Folder, "submissions");
+
+    public static string AppVersion =>
+        Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+
+    private static HttpClient CreateClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ProLootTester", AppVersion));
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        return client;
+    }
+
+    // ---------- Идентификаторы ----------
+
+    /// <summary>Постоянный случайный UUID установки (не вычисляется из железа).</summary>
+    public static string InstallId
+    {
+        get
+        {
+            var path = Path.Combine(Folder, "install_id");
+            try
+            {
+                if (File.Exists(path))
+                {
+                    var saved = File.ReadAllText(path).Trim().ToLowerInvariant();
+                    if (Guid.TryParse(saved, out _)) return saved;
+                }
+                Directory.CreateDirectory(Folder);
+                var id = Guid.NewGuid().ToString("D").ToLowerInvariant();
+                File.WriteAllText(path, id);
+                return id;
+            }
+            catch
+            {
+                return Guid.NewGuid().ToString("D").ToLowerInvariant();
+            }
+        }
+    }
+
+    public static string NewRunId() => Guid.NewGuid().ToString("D").ToLowerInvariant();
+
+    // ---------- Формирование JSON ----------
+
+    private static readonly (string Key, string Id)[] CpuIds =
+    [
+        ("CpuInteger", "integer"), ("CpuFloat", "float"), ("CpuSimd", "simd"), ("CpuSort", "sort"),
+    ];
+
+    /// <summary>Можно ли отправлять: сервер требует все четыре подтеста cpu-1.</summary>
+    public static bool HasCompleteCpu(IReadOnlyList<CpuResult>? cpu) =>
+        cpu != null && CpuIds.All(x => cpu.Any(c => c.Key == x.Key && c.SingleScore > 0 && c.MultiScore > 0));
+
+    public static string BuildPayload(
+        string runId, DateTimeOffset finishedAt,
+        IReadOnlyList<CpuResult> cpu, double? single, double? multi, int threadsUsed,
+        float? maxTemp, float? maxPower, MemoryResult? memory,
+        List<DiskHealth>? disks, DiskRun? diskRun,
+        IReadOnlyDictionary<string, TestOutcome> checks, string language)
+    {
+        var system = SystemSnapshot.Collect(disks);
+
+        var subtests = new JsonArray();
+        foreach (var (key, id) in CpuIds)
+        {
+            var r = cpu.First(c => c.Key == key);
+            subtests.Add(new JsonObject
+            {
+                ["id"] = id,
+                ["single"] = Math.Round(r.SingleScore),
+                ["multi"] = Math.Round(r.MultiScore),
+            });
+        }
+
+        JsonObject? thermal = maxTemp == null && maxPower == null ? null : new JsonObject
+        {
+            ["max_temp_c"] = maxTemp is float t ? Math.Round(t) : null,
+            ["max_power_w"] = maxPower is float p ? Math.Round(p) : null,
+        };
+
+        var results = new JsonObject
+        {
+            ["cpu"] = new JsonObject
+            {
+                ["single"] = single is double s ? Math.Round(s) : null,
+                ["multi"] = multi is double m ? Math.Round(m) : null,
+                ["scaling"] = single is double s2 && multi is double m2 && s2 > 0 ? Math.Round(m2 / s2, 2) : null,
+                ["threads_used"] = threadsUsed,
+                ["subtests"] = subtests,
+                ["thermal"] = thermal,
+            },
+            ["memory"] = memory == null ? null : new JsonObject
+            {
+                ["read_gbs"] = Math.Round(memory.ReadGBs, 1),
+                ["write_gbs"] = Math.Round(memory.WriteGBs, 1),
+                ["copy_gbs"] = Math.Round(memory.CopyGBs, 1),
+                ["latency_ns"] = Math.Round(memory.LatencyNs, 1),
+            },
+            ["storage"] = StorageResults(system["storage"]!.AsArray(), diskRun),
+            ["gpu"] = null,
+        };
+
+        var checksJson = new JsonObject();
+        foreach (var id in new[] { "display.colors", "display.gradients", "display.motion", "keyboard", "audio.speakers", "audio.mic", "cameras" })
+        {
+            var outcome = checks.TryGetValue(id, out var o) ? o : TestOutcome.NotRun;
+            checksJson[id] = outcome switch { TestOutcome.Passed => "passed", TestOutcome.Failed => "failed", _ => "not_run" };
+        }
+
+        var root = new JsonObject
+        {
+            ["schema"] = "proloot.bench.result",
+            ["schema_version"] = "1.0",
+            ["run_id"] = runId,
+            ["created_at"] = finishedAt.ToString("yyyy-MM-ddTHH:mm:sszzz"),
+            ["app"] = new JsonObject
+            {
+                ["name"] = "ProLoot Tester",
+                ["version"] = AppVersion,
+                ["platform"] = OperatingSystem.IsWindows() ? (Environment.Is64BitProcess ? "windows-x64" : "windows-x86") : "unknown",
+                ["language"] = language,
+            },
+            ["methodology"] = new JsonObject
+            {
+                ["cpu"] = PerfBenchmark.CpuMethodology,
+                ["memory"] = memory == null ? null : PerfBenchmark.MemoryMethodology,
+                ["storage"] = diskRun == null ? null : DiskBenchmark.Methodology,
+                ["gpu"] = null,
+            },
+            ["client"] = new JsonObject
+            {
+                ["install_id"] = InstallId,
+                ["consent"] = true,
+                ["is_admin"] = SensorService.IsAdmin,
+            },
+            ["system"] = system,
+            ["results"] = results,
+            ["checks"] = checksJson,
+        };
+        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
+    }
+
+    private static readonly string[] ModeIds = ["seq1m_q8t1", "seq1m_q1t1", "rnd4k_q32t1", "rnd4k_q1t1", "rnd4k_q32t16"];
+
+    private static JsonArray StorageResults(JsonArray systemStorage, DiskRun? run)
+    {
+        var list = new JsonArray();
+        if (run == null) return list;
+
+        // Ссылка на диск в блоке system: по модели, без букв разделов.
+        string? diskRef = null;
+        foreach (var node in systemStorage)
+            if (run.DiskModel != null && node?["model"]?.GetValue<string>() == run.DiskModel)
+                diskRef = node["ref"]!.GetValue<string>();
+        if (diskRef == null) return list;
+
+        var modes = new JsonObject();
+        for (int i = 0; i < DiskBenchmark.Tests.Length && i < ModeIds.Length; i++)
+        {
+            var read = run.Results[i, 0];
+            var write = run.Results[i, 1];
+            if (read == null || write == null) return list; // только полный прогон
+            var mode = new JsonObject
+            {
+                ["read_mbs"] = Math.Round(read.MBps, 2),
+                ["write_mbs"] = Math.Round(write.MBps, 2),
+            };
+            if (DiskBenchmark.Tests[i].Random)
+            {
+                mode["read_iops"] = Math.Round(read.Iops);
+                mode["write_iops"] = Math.Round(write.Iops);
+                mode["read_latency_us"] = Math.Round(read.LatencyUs);
+                mode["write_latency_us"] = Math.Round(write.LatencyUs);
+            }
+            modes[ModeIds[i]] = mode;
+        }
+
+        list.Add(new JsonObject
+        {
+            ["disk_ref"] = diskRef,
+            ["file_size_mib"] = run.FileSizeMiB,
+            ["modes"] = modes,
+        });
+        return list;
+    }
+
+    // ---------- Отправка и удаление ----------
+
+    public static async Task<SubmitOutcome> SubmitAsync(string runId, string payload, CancellationToken ct = default)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            response = await Http.PostAsync(Endpoint, content, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return new SubmitOutcome(SubmitState.NetworkError, null, ex.Message);
+        }
+
+        using (response)
+        {
+            var body = await SafeReadAsync(response, ct);
+            if (response.StatusCode is HttpStatusCode.Created or HttpStatusCode.OK)
+            {
+                var submission = ParseSubmission(runId, body);
+                if (submission == null)
+                    return new SubmitOutcome(SubmitState.Rejected, null, "Unexpected server response");
+                Save(submission);
+                var state = string.Equals(submission.Status, "pending_review", StringComparison.OrdinalIgnoreCase)
+                    ? SubmitState.PendingReview
+                    : SubmitState.Accepted;
+                return new SubmitOutcome(state, submission, null);
+            }
+
+            var error = ErrorText(body) ?? $"HTTP {(int)response.StatusCode}";
+            if ((int)response.StatusCode == 429) return new SubmitOutcome(SubmitState.RateLimited, null, error);
+            if ((int)response.StatusCode >= 500) return new SubmitOutcome(SubmitState.NetworkError, null, error);
+            return new SubmitOutcome(SubmitState.Rejected, null, error);
+        }
+    }
+
+    public static async Task<SubmitOutcome> DeleteAsync(Submission submission, CancellationToken ct = default)
+    {
+        if (submission.Id == null || submission.DeleteToken == null)
+            return new SubmitOutcome(SubmitState.Rejected, submission, "No delete token");
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"{Endpoint}/{Uri.EscapeDataString(submission.Id)}");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", submission.DeleteToken);
+            using var response = await Http.SendAsync(request, ct);
+            var body = await SafeReadAsync(response, ct);
+            if (response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound)
+            {
+                submission.Deleted = true;
+                Save(submission);
+                return new SubmitOutcome(SubmitState.Deleted, submission, null);
+            }
+            var error = ErrorText(body) ?? $"HTTP {(int)response.StatusCode}";
+            return new SubmitOutcome((int)response.StatusCode == 429 ? SubmitState.RateLimited : SubmitState.Rejected, submission, error);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return new SubmitOutcome(SubmitState.NetworkError, submission, ex.Message);
+        }
+    }
+
+    private static async Task<string> SafeReadAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try { return await response.Content.ReadAsStringAsync(ct); }
+        catch { return ""; }
+    }
+
+    private static string? ErrorText(string body)
+    {
+        try
+        {
+            var node = JsonNode.Parse(body);
+            return node?["error"]?.GetValue<string>();
+        }
+        catch { return null; }
+    }
+
+    private static Submission? ParseSubmission(string runId, string body)
+    {
+        try
+        {
+            var node = JsonNode.Parse(body);
+            if (node == null) return null;
+            double? percentile = null;
+            try { percentile = node["ranking"]?["percentile"]?.GetValue<double>(); } catch { /* null */ }
+            return new Submission
+            {
+                RunId = runId,
+                Id = node["id"]?.GetValue<string>(),
+                Url = node["url"]?.GetValue<string>(),
+                Status = node["status"]?.GetValue<string>(),
+                DeleteToken = node["delete_token"]?.GetValue<string>(),
+                Percentile = percentile,
+                SubmittedAt = DateTimeOffset.Now,
+            };
+        }
+        catch { return null; }
+    }
+
+    // ---------- Локальное хранение (в папке пользователя, токен не публикуется) ----------
+
+    private static void Save(Submission s)
+    {
+        try
+        {
+            Directory.CreateDirectory(SubmissionsFolder);
+            File.WriteAllText(Path.Combine(SubmissionsFolder, $"{s.RunId}.json"),
+                JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { /* не критично */ }
+    }
+
+    /// <summary>Последняя сохранённая отправка (для кнопок «Открыть» и «Удалить» после перезапуска).</summary>
+    public static Submission? LoadLatest()
+    {
+        try
+        {
+            if (!Directory.Exists(SubmissionsFolder)) return null;
+            return Directory.GetFiles(SubmissionsFolder, "*.json")
+                .Select(f =>
+                {
+                    try { return JsonSerializer.Deserialize<Submission>(File.ReadAllText(f)); }
+                    catch { return null; }
+                })
+                .Where(s => s != null)
+                .OrderByDescending(s => s!.SubmittedAt)
+                .FirstOrDefault();
+        }
+        catch { return null; }
+    }
+}

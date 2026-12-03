@@ -19,6 +19,13 @@ public static class PerfResults
     public static double? CpuSingle, CpuMulti;
     public static MemoryResult? Memory;
     public static float? MaxCpuTemp, MaxCpuPower;
+
+    /// <summary>UUID текущего полного прогона и время его окончания.</summary>
+    public static string? RunId;
+    public static DateTimeOffset FinishedAt;
+
+    /// <summary>JSON, собранный для этого прогона: при повторе отправляется без изменений.</summary>
+    public static string? Payload;
 }
 
 /// <summary>Раздел «Производительность»: процессор (1 поток и все потоки) и память.</summary>
@@ -41,6 +48,16 @@ public sealed class PerformancePage : UserControl
     private CancellationTokenSource? _cts;
     private bool _sensorBusy;
     private float? _maxTemp, _maxPower;
+
+    // Рейтинг ProLoot
+    private readonly Button _send;
+    private readonly Button _open;
+    private readonly Button _delete;
+    private readonly TextBlock _rankStatus = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+    private Submission? _submission;
+    private bool _sending;
+    private bool _retryPending;
+    private bool _confirmDelete;
 
     public PerformancePage()
     {
@@ -87,16 +104,53 @@ public sealed class PerformancePage : UserControl
         var note = Ui.Text("PerfNote", 12, Palette.Dim);
         note.Margin = new Thickness(2, 14, 0, 0);
 
+        // ---------- Рейтинг ProLoot ----------
+        _send = Ui.MakeButton("RatingSend", "\uE724", "accent");
+        _send.Click += async (_, _) => await SendAsync();
+        _open = Ui.MakeButton("RatingOpen", "\uE8A7", "ghost");
+        _open.Click += (_, _) => { if (_submission?.Url is string url) SensorService.OpenUrl(url); };
+        _delete = Ui.MakeButton("RatingDelete", "\uE74D", "ghost");
+        _delete.Click += async (_, _) => await DeleteAsync();
+        var ratingLink = Ui.MakeButton("RatingPage", "\uE774", "pill");
+        ratingLink.Click += (_, _) => SensorService.OpenUrl(RatingService.RatingPage);
+        _rankStatus.Foreground = Palette.Muted;
+
+        var rankTitle = Ui.Text("RatingTitle", 16, weight: FontWeight.SemiBold);
+        rankTitle.VerticalAlignment = VerticalAlignment.Center;
+        var rankHeader = new DockPanel();
+        DockPanel.SetDock(ratingLink, Dock.Right);
+        rankHeader.Children.Add(ratingLink);
+        rankHeader.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Children = { Ui.IconBadge("\uE734", 32), rankTitle },
+        });
+        var rankCard = Ui.Card(new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                rankHeader,
+                Ui.Text("RatingDesc", 13, Palette.Muted),
+                new WrapPanel { Children = { Spaced(_send), Spaced(_open), Spaced(_delete) } },
+                _rankStatus,
+            },
+        });
+        rankCard.Margin = new Thickness(0, 14, 0, 0);
+
         Content = new ScrollViewer
         {
             Content = new StackPanel
             {
                 Margin = new Thickness(36, 30, 36, 30),
-                Children = { header, tiles, _progress, _thermal, cards, note },
+                Children = { header, tiles, _progress, _thermal, cards, rankCard, note },
             },
         };
 
         _sensorTimer.Tick += async (_, _) => await PollSensorsAsync();
+        _submission = RatingService.LoadLatest();
+        Loc.Changed += RenderRating;
         Loc.Changed += Render;
         Render();
     }
@@ -158,6 +212,12 @@ public sealed class PerformancePage : UserControl
             }), ct), ct);
             PerfResults.Memory = memory;
             _status.Text = Loc.T("PerfDone");
+
+            // Новый полный прогон — новый run_id; JSON соберётся при отправке.
+            PerfResults.RunId = RatingService.NewRunId();
+            PerfResults.FinishedAt = DateTimeOffset.Now;
+            PerfResults.Payload = null;
+            _retryPending = false;
         }
         catch (OperationCanceledException)
         {
@@ -263,6 +323,7 @@ public sealed class PerformancePage : UserControl
 
         RenderThermal();
         if (_cts == null) SetButton(running: false);
+        RenderRating();
     }
 
     private void RenderThermal()
@@ -275,6 +336,134 @@ public sealed class PerformancePage : UserControl
         if (power is float p) parts.Add($"{Loc.T("MaxCpuPower")}: {p.ToString("0", c)} {Loc.T("UnitW")}");
         _thermal.Text = string.Join("   ·   ", parts);
         _thermal.IsVisible = parts.Count > 0;
+    }
+
+    // ---------- Рейтинг ProLoot ----------
+
+    private static Control Spaced(Control c)
+    {
+        c.Margin = new Thickness(0, 0, 10, 8);
+        return c;
+    }
+
+    private static void SetLabel(Button b, string text)
+    {
+        if (((StackPanel)b.Content!).Children[1] is TextBlock label) label.Text = text;
+    }
+
+    private bool CanSend =>
+        _cts == null && !_sending && PerfResults.RunId != null && RatingService.HasCompleteCpu(PerfResults.Cpu);
+
+    private void RenderRating()
+    {
+        if (_send == null) return;
+        _send.IsEnabled = CanSend;
+        SetLabel(_send, Loc.T(_retryPending ? "RatingRetry" : "RatingSend"));
+
+        var hasResult = _submission is { Deleted: false, Url: not null };
+        _open.IsVisible = hasResult;
+        _delete.IsVisible = _submission is { Deleted: false, Id: not null, DeleteToken: not null };
+        SetLabel(_delete, Loc.T(_confirmDelete ? "RatingDeleteConfirm" : "RatingDelete"));
+
+        if (_sending) return; // текст статуса задаёт сама отправка
+        if (PerfResults.RunId == null && _submission == null)
+            _rankStatus.Text = Loc.T("RatingNeedRun");
+        else if (_submission is { Deleted: true })
+            _rankStatus.Text = Loc.T("RatingDeleted");
+        else if (_submission != null && string.IsNullOrEmpty(_rankStatus.Text))
+            _rankStatus.Text = string.Format(Loc.T("RatingLastFmt"), _submission.SubmittedAt.LocalDateTime.ToString("g"));
+    }
+
+    private async Task SendAsync()
+    {
+        if (!CanSend || PerfResults.RunId is not string runId || PerfResults.Cpu is not { } cpu) return;
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        _sending = true;
+        _send.IsEnabled = false;
+        try
+        {
+            // Первая отправка этого прогона: собрать JSON и спросить согласие.
+            if (PerfResults.Payload == null)
+            {
+                _rankStatus.Text = Loc.T("RatingPreparing");
+                var lang = Loc.Lang;
+                var checks = TestResults.All.ToDictionary(k => k.Key, v => v.Value);
+                var payload = await Task.Run(() =>
+                {
+                    var disks = StorageService.Collect();
+                    return RatingService.BuildPayload(runId, PerfResults.FinishedAt, cpu, PerfResults.CpuSingle, PerfResults.CpuMulti,
+                        Environment.ProcessorCount, PerfResults.MaxCpuTemp, PerfResults.MaxCpuPower, PerfResults.Memory,
+                        disks, DiskRunStore.Last, checks, lang);
+                });
+
+                if (owner == null || !await ConsentDialog.AskAsync(owner, payload))
+                {
+                    _rankStatus.Text = Loc.T("RatingConsentDeclined");
+                    return;
+                }
+                PerfResults.Payload = payload;
+            }
+
+            _rankStatus.Text = Loc.T("RatingSending");
+            var payloadToSend = PerfResults.Payload!;
+            var outcome = await RatingService.SubmitAsync(runId, payloadToSend);
+            switch (outcome.State)
+            {
+                case SubmitState.Accepted:
+                    _submission = outcome.Submission;
+                    _retryPending = false;
+                    _rankStatus.Text = Loc.T("RatingAccepted");
+                    break;
+                case SubmitState.PendingReview:
+                    _submission = outcome.Submission;
+                    _retryPending = false;
+                    _rankStatus.Text = Loc.T("RatingPending");
+                    break;
+                case SubmitState.RateLimited:
+                    _retryPending = true;
+                    _rankStatus.Text = $"{Loc.T("RatingRateLimited")} ({outcome.Error})";
+                    break;
+                case SubmitState.NetworkError:
+                    _retryPending = true;
+                    _rankStatus.Text = $"{Loc.T("RatingNetwork")} ({outcome.Error})";
+                    break;
+                default:
+                    _rankStatus.Text = $"{Loc.T("RatingRejected")}: {outcome.Error}";
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            _rankStatus.Text = $"{Loc.T("RatingRejected")}: {ex.Message}";
+        }
+        finally
+        {
+            _sending = false;
+            RenderRating();
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_submission is not { } submission) return;
+        if (!_confirmDelete)
+        {
+            _confirmDelete = true;
+            RenderRating();
+            DispatcherTimer.RunOnce(() => { _confirmDelete = false; RenderRating(); }, TimeSpan.FromSeconds(6));
+            return;
+        }
+        _confirmDelete = false;
+        _delete.IsEnabled = false;
+        var outcome = await RatingService.DeleteAsync(submission);
+        _delete.IsEnabled = true;
+        _rankStatus.Text = outcome.State switch
+        {
+            SubmitState.Deleted => Loc.T("RatingDeleted"),
+            SubmitState.NetworkError => $"{Loc.T("RatingNetwork")} ({outcome.Error})",
+            _ => $"{Loc.T("RatingDeleteFailed")}: {outcome.Error}",
+        };
+        RenderRating();
     }
 
     // ---------- Элементы ----------

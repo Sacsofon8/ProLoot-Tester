@@ -31,3 +31,25 @@ jobs:
           name: ProLootTester-win-x64
           path: out/ProLootTester.exe
           if-no-files-found: error
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer and portable zip
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content src/ProLootTester/ProLootTester.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DMyAppVersion=$v" installer\ProLootTester.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path out\ProLootTester.exe -DestinationPath "out\installer\ProLootTester-$v-portable.zip"
+          $sums = @(Get-FileHash out\installer\* -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" })
+          $sums | Out-File out\installer\SHA256SUMS.txt -Encoding ascii
+          Get-ChildItem out\installer
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProLootTester-Setup
+          path: out/installer/*
+          if-no-files-found: error

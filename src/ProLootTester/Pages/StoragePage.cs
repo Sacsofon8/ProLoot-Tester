@@ -413,6 +413,7 @@ public sealed class StoragePage : UserControl
 
         var root = _drive;
         var ct = _cts.Token;
+        var collected = new BenchMeasure?[DiskBenchmark.Tests.Length, 2];
         try
         {
             await Task.Run(() => DiskBenchmark.RunAsync(
@@ -425,13 +426,24 @@ public sealed class StoragePage : UserControl
                     _benchStatus.Text = $"{Loc.T(w ? "BenchWrite" : "BenchRead")}: {DiskBenchmark.Tests[i].Id}…";
                     RenderBench();
                 }),
-                result: (i, w, m) => Dispatcher.UIThread.Post(() =>
+                result: (i, w, m) =>
                 {
-                    _results[i, w ? 1 : 0] = m;
-                    RenderBench();
-                }),
+                    collected[i, w ? 1 : 0] = m;
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        _results[i, w ? 1 : 0] = m;
+                        RenderBench();
+                    });
+                },
                 ct), ct);
             _benchStatus.Text = Loc.T("BenchDone");
+
+            // Полный прогон запоминаем для отправки в рейтинг (без буквы раздела — только модель диска).
+            var letter = root.TrimEnd('\\');
+            DiskRunStore.Last = new DiskRun(
+                _disks?.FirstOrDefault(x => x.Volumes.Contains(letter, StringComparer.OrdinalIgnoreCase))?.Name,
+                (int)(size >> 20),
+                collected);
         }
         catch (OperationCanceledException)
         {
