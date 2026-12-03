@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace ProLootTester.Services;
 
@@ -84,15 +86,16 @@ public static class DiskBenchmark
 
     /// <summary>
     /// Замер одного режима. Как в DiskSpd/CrystalDiskMark: «T» — число потоков, и каждый поток
-    /// держит «Q» запросов в очереди. Все продолжения одного потока выполняются строго на нём
-    /// (свой SynchronizationContext), поэтому T1 действительно однопоточный.
+    /// держит «Q» запросов в очереди через собственный порт завершения Windows (IOCP):
+    /// ReadFile/WriteFile с OVERLAPPED и GetQueuedCompletionStatus в том же потоке.
     /// При Q1 используется синхронный ввод-вывод — минимальные накладные расходы на операцию.
     /// </summary>
     private static async Task<BenchMeasure> MeasureAsync(string path, long size, BenchTest test, bool write, TimeSpan duration, CancellationToken ct)
     {
         var useAsync = test.Queue > 1;
-        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite,
-            useAsync ? IoOptions : FileOptions.WriteThrough | NoBuffering);
+        using var handle = useAsync
+            ? null
+            : File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite, FileOptions.WriteThrough | NoBuffering);
 
         long blocks = size / test.BlockSize;
         long sequential = -1;
@@ -123,8 +126,8 @@ public static class DiskBenchmark
                     {
                         var offset = NextOffset(rnd);
                         var t0 = Stopwatch.GetTimestamp();
-                        if (write) RandomAccess.Write(handle, span, offset);
-                        else RandomAccess.Read(handle, span, offset);
+                        if (write) RandomAccess.Write(handle!, span, offset);
+                        else RandomAccess.Read(handle!, span, offset);
                         localLatency += Stopwatch.GetTimestamp() - t0;
                         localOps++;
                     }
@@ -133,26 +136,11 @@ public static class DiskBenchmark
                     return;
                 }
 
-                SingleThreadContext.Run(async () =>
-                {
-                    async Task Slot(int slot)
-                    {
-                        var rnd = new System.Random((threadIndex * 64 + slot) * 7919 + 17);
-                        var memory = buffers[slot].Memory;
-                        while (TimeLeft())
-                        {
-                            var offset = NextOffset(rnd);
-                            var t0 = Stopwatch.GetTimestamp();
-                            if (write) await RandomAccess.WriteAsync(handle, memory, offset);
-                            else await RandomAccess.ReadAsync(handle, memory, offset);
-                            // Мы снова в «своём» потоке — счётчики можно менять без блокировок,
-                            // но потоков T несколько, поэтому общие суммы — через Interlocked.
-                            Interlocked.Add(ref latencyTicks, Stopwatch.GetTimestamp() - t0);
-                            Interlocked.Increment(ref ops);
-                        }
-                    }
-                    await Task.WhenAll(Enumerable.Range(0, test.Queue).Select(Slot));
-                });
+                var seed = threadIndex * 7919 + 17;
+                var rndQ = new System.Random(seed);
+                var (threadOps, threadLatency) = IocpLoop(path, buffers, test.BlockSize, write, () => NextOffset(rndQ), TimeLeft);
+                Interlocked.Add(ref ops, threadOps);
+                Interlocked.Add(ref latencyTicks, threadLatency);
             }
             finally
             {
@@ -183,33 +171,108 @@ public static class DiskBenchmark
         return new BenchMeasure(mbps, iops, latencyUs);
     }
 
-    /// <summary>Однопоточный SynchronizationContext: все продолжения await выполняются в текущем потоке.</summary>
-    private sealed class SingleThreadContext : SynchronizationContext
+    // ---------- Прямой асинхронный ввод-вывод Windows (как в DiskSpd) ----------
+
+    private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000;
+    private const uint ShareReadWrite = 0x1 | 0x2;
+    private const uint OpenExisting = 3;
+    private const uint FlagOverlapped = 0x40000000, FlagNoBuffering = 0x20000000, FlagWriteThrough = 0x80000000;
+    private const int ErrorIoPending = 997;
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security,
+        uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateIoCompletionPort(SafeFileHandle file, IntPtr existingPort, UIntPtr key, uint threads);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern unsafe bool ReadFile(SafeFileHandle file, byte* buffer, uint length, IntPtr read, NativeOverlapped* overlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern unsafe bool WriteFile(SafeFileHandle file, byte* buffer, uint length, IntPtr written, NativeOverlapped* overlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern unsafe bool GetQueuedCompletionStatus(IntPtr port, out uint bytes, out UIntPtr key,
+        NativeOverlapped** overlapped, uint timeout);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    /// <summary>
+    /// Один поток держит buffers.Length запросов в очереди: отправляет все сразу, затем
+    /// забирает завершения из своего IOCP и тут же отправляет следующий запрос в ту же ячейку.
+    /// </summary>
+    private static unsafe (long Ops, long LatencyTicks) IocpLoop(
+        string path, AlignedBuffer[] buffers, int blockSize, bool write, Func<long> nextOffset, Func<bool> timeLeft)
     {
-        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback, object?)> _queue = new();
+        using var file = CreateFileW(path, GenericRead | GenericWrite, ShareReadWrite, IntPtr.Zero, OpenExisting,
+            FlagOverlapped | FlagNoBuffering | FlagWriteThrough, IntPtr.Zero);
+        if (file.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
 
-        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+        var port = CreateIoCompletionPort(file, IntPtr.Zero, UIntPtr.Zero, 1);
+        if (port == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
 
-        public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
-
-        public static void Run(Func<Task> body)
+        var queue = buffers.Length;
+        var overlapped = (NativeOverlapped*)NativeMemory.AllocZeroed((nuint)(sizeof(NativeOverlapped) * queue));
+        var started = new long[queue];
+        long ops = 0, latency = 0;
+        int outstanding = 0;
+        try
         {
-            var previous = Current;
-            var context = new SingleThreadContext();
-            SetSynchronizationContext(context);
-            try
+            for (int slot = 0; slot < queue; slot++)
             {
-                var task = body();
-                task.ContinueWith(_ => context._queue.CompleteAdding(), TaskScheduler.Default);
-                foreach (var (callback, state) in context._queue.GetConsumingEnumerable())
-                    callback(state);
-                task.GetAwaiter().GetResult();
+                started[slot] = Stopwatch.GetTimestamp();
+                Issue(file, overlapped + slot, buffers[slot].Pointer, (uint)blockSize, nextOffset(), write);
+                outstanding++; // даже при мгновенном завершении результат придёт в порт
             }
-            finally
+
+            while (outstanding > 0)
             {
-                SetSynchronizationContext(previous);
+                NativeOverlapped* done;
+                var ok = GetQueuedCompletionStatus(port, out _, out _, &done, 0xFFFFFFFF);
+                if (done == null) throw new Win32Exception(Marshal.GetLastWin32Error());
+                outstanding--;
+                if (!ok) throw new Win32Exception(Marshal.GetLastWin32Error());
+
+                var slot = (int)(done - overlapped);
+                latency += Stopwatch.GetTimestamp() - started[slot];
+                ops++;
+                if (timeLeft())
+                {
+                    started[slot] = Stopwatch.GetTimestamp();
+                    Issue(file, overlapped + slot, buffers[slot].Pointer, (uint)blockSize, nextOffset(), write);
+                    outstanding++;
+                }
             }
         }
+        finally
+        {
+            // Если запросы ещё в полёте (после ошибки), дождёмся их, прежде чем освобождать память.
+            while (outstanding > 0)
+            {
+                NativeOverlapped* done;
+                GetQueuedCompletionStatus(port, out _, out _, &done, 5000);
+                if (done == null) break;
+                outstanding--;
+            }
+            CloseHandle(port);
+            NativeMemory.Free(overlapped);
+        }
+        return (ops, latency);
+    }
+
+    private static unsafe void Issue(SafeFileHandle file, NativeOverlapped* ov, byte* buffer, uint length, long offset, bool write)
+    {
+        *ov = default;
+        ov->OffsetLow = (int)(offset & 0xFFFFFFFF);
+        ov->OffsetHigh = (int)(offset >> 32);
+        var ok = write
+            ? WriteFile(file, buffer, length, IntPtr.Zero, ov)
+            : ReadFile(file, buffer, length, IntPtr.Zero, ov);
+        if (ok) return;
+        var error = Marshal.GetLastWin32Error();
+        if (error != ErrorIoPending) throw new Win32Exception(error);
     }
 
     /// <summary>Буфер, выровненный по 4096 байт — обязательное условие для FILE_FLAG_NO_BUFFERING.</summary>
@@ -224,6 +287,8 @@ public static class DiskBenchmark
             _length = length;
             _ptr = (byte*)NativeMemory.AlignedAlloc((nuint)length, 4096);
         }
+
+        public byte* Pointer => _ptr;
 
         public override Span<byte> GetSpan() => new(_ptr, _length);
 

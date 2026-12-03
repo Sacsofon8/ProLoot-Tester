@@ -66,6 +66,7 @@ public sealed class AudioPage : UserControl
                      ("ToneBoth", ToneKind.Both, ""),
                      ("ToneSweep", ToneKind.Sweep, ""),
                      ("ToneBass", ToneKind.Bass, ""),
+                     ("ToneRattle", ToneKind.Rattle, "\uE7BA"),
                  })
         {
             var b = Ui.MakeButton(key, glyph, "pill");

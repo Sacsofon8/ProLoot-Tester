@@ -32,6 +32,7 @@ public partial class MainWindow : Window
             new("NavKeyboard", Glyphs.Keyboard, () => new KeyboardPage()),
             new("NavAudio", Glyphs.Audio, () => new AudioPage()),
             new("NavCameras", Glyphs.Camera, () => new CameraPage()),
+            new("NavPerformance", "\uEC4A", () => new PerformancePage()),
             new("NavStress", Glyphs.Stress, () => new PlaceholderPage("NavStress", Glyphs.Stress)),
             new("NavReport", Glyphs.Report, () => new PlaceholderPage("NavReport", Glyphs.Report)),
         ];
@@ -60,6 +61,29 @@ public partial class MainWindow : Window
             };
             NavPanel.Children.Add(item);
             first ??= item;
+        }
+
+        // Ссылки на сайт и группу
+        foreach (var (glyph, text, url) in new[]
+                 {
+                     ("\uE774", "pro-loot.store", "https://pro-loot.store/"),
+                     ("\uE8BD", "vk.ru/proloot", "https://vk.ru/proloot"),
+                 })
+        {
+            var link = new Button
+            {
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 10,
+                    Children = { Ui.Icon(glyph, 14), new TextBlock { Text = text, FontSize = 13, VerticalAlignment = VerticalAlignment.Center } },
+                },
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
+            link.Classes.Add("link");
+            ToolTip.SetTip(link, url);
+            link.Click += (_, _) => Services.SensorService.OpenUrl(url);
+            LinksPanel.Children.Add(link);
         }
 
         foreach (var (code, text) in Loc.Languages)

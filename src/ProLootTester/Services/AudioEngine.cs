@@ -6,7 +6,7 @@ namespace ProLootTester.Services;
 
 public sealed record AudioDevice(string Id, string Name, bool IsDefault);
 
-public enum ToneKind { Left, Right, Both, Sweep, Bass }
+public enum ToneKind { Left, Right, Both, Sweep, Bass, Rattle }
 
 /// <summary>Воспроизведение тестовых сигналов и запись с микрофона через WASAPI (NAudio).</summary>
 public sealed class AudioEngine : IDisposable
@@ -96,6 +96,19 @@ public sealed class AudioEngine : IDisposable
                     Frequency = 20,
                     FrequencyEnd = 20000,
                     SweepLengthSecs = 12,
+                    Gain = _volume,
+                };
+                provider = _generator;
+                break;
+            case ToneKind.Rattle:
+                // Медленная развёртка по низким частотам: на ней лучше всего слышны
+                // хруст, дребезг корпуса и «хрип» повреждённого диффузора.
+                _generator = new SignalGenerator(SampleRate, 2)
+                {
+                    Type = SignalGeneratorType.Sweep,
+                    Frequency = 30,
+                    FrequencyEnd = 300,
+                    SweepLengthSecs = 15,
                     Gain = _volume,
                 };
                 provider = _generator;

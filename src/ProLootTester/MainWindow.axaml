@@ -28,8 +28,9 @@
           </StackPanel>
         </StackPanel>
 
-        <!-- Язык и версия -->
+        <!-- Ссылки, язык и версия -->
         <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="6,12,0,0">
+          <StackPanel x:Name="LinksPanel" Spacing="6" Margin="0,0,0,10" />
           <TextBlock x:Name="LanguageLabel" FontSize="11" Foreground="{StaticResource DimBrush}" />
           <StackPanel x:Name="LanguagePanel" Orientation="Horizontal" Spacing="6" />
           <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="0,6,0,0" />
