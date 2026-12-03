@@ -137,7 +137,7 @@ public sealed class SensorsPage : UserControl
         try
         {
             _last = await Task.Run(SensorService.Instance.Read);
-            var structure = _showAll + "|" + string.Join("|", _last.Select(h => h.Id + ":" + h.Sensors.Count(IsVisible)));
+            var structure = _showAll + "|" + string.Join("|", _last.Select(h => h.Id + ":" + h.Sensors.Count(ShowSensor)));
             if (structure != _structure)
             {
                 _structure = structure;
@@ -199,7 +199,7 @@ public sealed class SensorsPage : UserControl
     /// В компактном виде скрываем служебные строки: десятки нулевых движков D3D,
     /// общую память Windows и «Fullscreen FPS» без активной игры.
     /// </summary>
-    private bool IsVisible(SensorReading s)
+    private bool ShowSensor(SensorReading s)
     {
         if (_showAll) return true;
         if (s.Value == null) return false;
@@ -222,7 +222,7 @@ public sealed class SensorsPage : UserControl
         int leftRows = 0, rightRows = 0;
         foreach (var hw in _last.OrderBy(h => HardwareOrder(h.Type)))
         {
-            if (!hw.Sensors.Any(IsVisible)) continue;
+            if (!hw.Sensors.Any(ShowSensor)) continue;
             var card = BuildCard(hw, out var weight);
             if (leftRows <= rightRows) { _left.Children.Add(card); leftRows += weight; }
             else { _right.Children.Add(card); rightRows += weight; }
@@ -253,7 +253,7 @@ public sealed class SensorsPage : UserControl
             Cell(Loc.T("ColMin"), Palette.Dim, 12, true), Cell(Loc.T("ColMax"), Palette.Dim, 12, true)));
 
         weight = 3;
-        foreach (var group in hw.Sensors.Where(IsVisible).GroupBy(s => s.Type).OrderBy(g => Array.IndexOf(TypeOrder, g.Key)))
+        foreach (var group in hw.Sensors.Where(ShowSensor).GroupBy(s => s.Type).OrderBy(g => Array.IndexOf(TypeOrder, g.Key)))
         {
             body.Children.Add(new TextBlock
             {
