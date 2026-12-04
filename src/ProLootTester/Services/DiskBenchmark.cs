@@ -43,11 +43,22 @@ public static class DiskBenchmark
 
     // ---------- macOS и Linux: чтение и запись в обход кэша ОС ----------
 
+    // open и fcntl — функции с переменным числом аргументов. На Apple arm64 такие аргументы передаются
+    // через стек, а не регистры, поэтому: open вызываем без третьего аргумента (файл создаёт .NET),
+    // а у fcntl шесть фиктивных аргументов занимают регистры x2–x7 и настоящий попадает в стек.
     [DllImport("libc", SetLastError = true, EntryPoint = "open")]
-    private static extern int PosixOpen(string path, int flags, int mode);
+    private static extern int PosixOpen(string path, int flags);
 
     [DllImport("libc", SetLastError = true, EntryPoint = "fcntl")]
     private static extern int Fcntl(int fd, int cmd, int arg);
+
+    [DllImport("libc", SetLastError = true, EntryPoint = "fcntl")]
+    private static extern int FcntlVarArgArm64(int fd, int cmd, long r2, long r3, long r4, long r5, long r6, long r7, long arg);
+
+    private static int SetNoCache(int fd) =>
+        RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+            ? FcntlVarArgArm64(fd, 48, 0, 0, 0, 0, 0, 0, 1)
+            : Fcntl(fd, 48, 1);
 
     /// <summary>
     /// Открыть файл без кэша: в macOS — F_NOCACHE, в Linux — O_DIRECT (буферы и смещения выровнены по 4 КиБ).
@@ -56,15 +67,12 @@ public static class DiskBenchmark
     {
         const int ORdwr = 2;
         int flags = ORdwr;
-        if (OperatingSystem.IsMacOS()) flags |= create ? 0x200 | 0x400 : 0; // O_CREAT | O_TRUNC
-        else
-        {
-            flags |= create ? 0x40 | 0x200 : 0; // O_CREAT | O_TRUNC
+        if (create) File.Create(path).Dispose();
+        if (OperatingSystem.IsLinux())
             flags |= RuntimeInformation.ProcessArchitecture is Architecture.Arm64 or Architecture.Arm ? 0x10000 : 0x4000; // O_DIRECT
-        }
-        var fd = PosixOpen(path, flags, 0x1A4); // 0644
+        var fd = PosixOpen(path, flags);
         if (fd < 0) throw new IOException($"open: errno {Marshal.GetLastPInvokeError()}");
-        if (OperatingSystem.IsMacOS() && Fcntl(fd, 48, 1) != 0) // F_NOCACHE
+        if (OperatingSystem.IsMacOS() && SetNoCache(fd) == -1) // F_NOCACHE
         {
             var err = Marshal.GetLastPInvokeError();
             new SafeFileHandle(fd, true).Dispose();

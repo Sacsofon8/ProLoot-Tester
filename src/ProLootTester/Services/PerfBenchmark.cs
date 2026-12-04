@@ -177,14 +177,21 @@ public static class PerfBenchmark
     {
         // Массив должен быть намного больше кэша L3: у Ryzen X3D он 96–128 МБ, и при 256 МБ
         // заметная часть чтений попадала в кэш, а результат выходил выше физического предела памяти.
-        // Берём 2 ГБ на массив (1 ГБ при малом объёме ОЗУ): доля кэша падает до нескольких процентов.
+        // Берём 2 ГБ на массив (меньше при малом объёме ОЗУ): доля кэша падает до нескольких процентов,
+        // а системе остаётся запас — иначе macOS начинает сжимать память и замер теряет смысл.
         var ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
-        long bytes = ram >= 12L << 30 ? 2048L << 20 : ram >= 6L << 30 ? 1024L << 20 : 512L << 20;
+        long bytes = ram >= 24L << 30 ? 2048L << 20 : ram >= 12L << 30 ? 1024L << 20 : 512L << 20;
         var threads = Environment.ProcessorCount;
         var data = GC.AllocateUninitializedArray<long>((int)(bytes / 8));
         var copy = GC.AllocateUninitializedArray<long>((int)(bytes / 8));
-        Parallel.For(0, threads, t => Slice(data, t, threads).Fill(t));
-        Parallel.For(0, threads, t => Slice(copy, t, threads).Fill(t));
+        // Несжимаемое заполнение: одинаковые страницы macOS сжимает, Windows и Linux — дедуплицируют нулевые
+        static void Noise(Span<long> s, long seed)
+        {
+            ulong x = (ulong)seed * 0x9E3779B97F4A7C15UL + 1;
+            for (int i = 0; i < s.Length; i++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; s[i] = (long)x; }
+        }
+        Parallel.For(0, threads, t => Noise(Slice(data, t, threads), t));
+        Parallel.For(0, threads, t => Noise(Slice(copy, t, threads), t + threads));
 
         stage("MemRead");
         var read = Bandwidth(threads, durationPerTest, ct, t => ReadSum(Slice(data, t, threads)), bytes);

@@ -10,7 +10,7 @@
     <RootNamespace>ProLootTester</RootNamespace>
     <Product>ProLoot Tester</Product>
     <Company>ProLoot</Company>
-    <Version>0.11.2</Version>
+    <Version>0.12.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
