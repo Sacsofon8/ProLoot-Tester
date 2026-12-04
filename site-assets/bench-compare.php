@@ -52,8 +52,11 @@ function bench_extract(array $p): array {
    if($total!==null)$x['mem_key'].=' · '.rtrim(rtrim(number_format($total,1,'.',''),'0'),'.').' ГБ';
   }
  }
- $x['mem_read']=bench_num($results['memory']['read_gbs']??null,0.1,5000);
- $x['mem_latency']=bench_num($results['memory']['latency_ns']??null,1,10000);
+ // mem-1 (буфер 256 МБ) завышал чтение на Ryzen X3D из-за кэша L3: в сравнение идёт только mem-2.
+ if(($p['methodology']['memory']??null)==='mem-2'){
+  $x['mem_read']=bench_num($results['memory']['read_gbs']??null,0.1,5000);
+  $x['mem_latency']=bench_num($results['memory']['latency_ns']??null,1,10000);
+ }
  $st=$results['storage'][0]??null;
  if(is_array($st)){
   $ref=$st['disk_ref']??null;
@@ -303,7 +306,7 @@ function bench_result_page(array $r,string $path): never {
   'Видеокарты'=>$gpus?implode('; ',$gpus):($r['gpu_name']?:null),'Оперативная память'=>$r['memory_gb']!==null?bench_fmt($r['memory_gb']).' ГБ':null,'Накопители'=>$disks?implode('; ',$disks):null,
   'Питание'=>$power,'Схема электропитания'=>bench_str($run['power_plan']??'',80)?:null,'Фоновая загрузка CPU перед тестом'=>isset($run['idle_cpu_load_pct'])?bench_fmt($run['idle_cpu_load_pct'],1).' %':null,
   'Защита VBS'=>isset($sys['security']['vbs'])&&is_bool($sys['security']['vbs'])?($sys['security']['vbs']?'Включена':'Выключена'):null,
-  'Длительность прогона'=>isset($run['duration_s'])?bench_fmt($run['duration_s']).' с':null,'Методика'=>implode(', ',array_filter([$r['methodology'],$r['gpu_tested']?'gpu-1':null,$st?'disk-1':null,$mr?'mem-1':null])),
+  'Длительность прогона'=>isset($run['duration_s'])?bench_fmt($run['duration_s']).' с':null,'Методика'=>implode(', ',array_filter([$r['methodology'],$r['gpu_tested']?'gpu-1':null,$st?'disk-1':null,$mr?($p['methodology']['memory']??'mem-1'):null])),
   'Приложение'=>$r['app_version'],'Дата'=>gmdate('d.m.Y H:i',(int)$r['created_at']+10800).' МСК']);
  ?></section><?php
  if(!$p): ?><p class="testing-note">Этот результат прислан до хранения полных данных, поэтому подробности недоступны. Отправьте новый прогон из программы, чтобы увидеть все комплектующие.</p><?php endif; ?>
