@@ -299,11 +299,94 @@
     }, { passive: true });
   }
 
+  // ---------- Редактор описаний (админка): жирный, отступ, спецзнаки ----------
+  // Жирный текст хранится как **слова**: так его понимают и сайт, и страница товара.
+  const SYMBOLS = [
+    ['—', 'Длинное тире'], ['–', 'Короткое тире: 10–20'], ['·', 'Точка по центру'], ['«»', 'Кавычки-ёлочки'],
+    ['…', 'Многоточие'], ['№', 'Номер'], ['₽', 'Рубль'], ['°', 'Градус'], ['×', 'Умножение: 1920×1080'],
+  ];
+  const INDENT = '     ';
+  const mk = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text) n.textContent = text; return n; };
+
+  function setText(ta, value, s, e) {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, value);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    const place = () => { ta.focus(); ta.setSelectionRange(s, e); };
+    place();
+    setTimeout(place, 0); // React перерисовывает поле после input
+  }
+
+  function insertText(ta, text) {
+    const s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
+    if (text === '«»') {
+      const inner = v.slice(s, e);
+      return setText(ta, v.slice(0, s) + '«' + inner + '»' + v.slice(e), s + 1, s + 1 + inner.length);
+    }
+    setText(ta, v.slice(0, s) + text + v.slice(e), s + text.length, s + text.length);
+  }
+
+  function toggleBold(ta) {
+    const v = ta.value;
+    let s = ta.selectionStart, e = ta.selectionEnd;
+    while (s < e && /\s/.test(v[s])) s++;
+    while (e > s && /\s/.test(v[e - 1])) e--;
+    if (s === e) return setText(ta, v.slice(0, s) + '****' + v.slice(s), s + 2, s + 2);
+    // Уже жирное — снять выделение
+    if (v.slice(s - 2, s) === '**' && v.slice(e, e + 2) === '**')
+      return setText(ta, v.slice(0, s - 2) + v.slice(s, e) + v.slice(e + 2), s - 2, e - 2);
+    const sel = v.slice(s, e);
+    if (/^\*\*[^]*\*\*$/.test(sel) && sel.length > 4)
+      return setText(ta, v.slice(0, s) + sel.slice(2, -2) + v.slice(e), s, e - 4);
+    // Несколько строк — каждую отдельно, чтобы разметка не рвалась переносом
+    const out = sel.split('\n').map(l => l.trim() ? '**' + l.replace(/\*\*/g, '') + '**' : l).join('\n');
+    setText(ta, v.slice(0, s) + out + v.slice(e), s, s + out.length);
+  }
+
+  function outdent(ta) {
+    const v = ta.value, s = ta.selectionStart;
+    const lineStart = v.lastIndexOf('\n', s - 1) + 1;
+    const m = /^ {1,5}|^\t/.exec(v.slice(lineStart));
+    if (!m) return;
+    const n = m[0].length;
+    setText(ta, v.slice(0, lineStart) + v.slice(lineStart + n), Math.max(lineStart, s - n), Math.max(lineStart, s - n));
+  }
+
+  function editor() {
+    document.querySelectorAll('.body-composer textarea:not([data-sx-fmt])').forEach(ta => {
+      ta.setAttribute('data-sx-fmt', '1');
+      const bar = mk('div', 'sx-fmt');
+      const btn = (label, title, action, cls) => {
+        const b = mk('button', 'sx-fmt-btn' + (cls ? ' ' + cls : ''), label);
+        b.type = 'button';
+        b.title = title;
+        b.addEventListener('mousedown', e => e.preventDefault()); // не терять выделение в поле
+        b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); action(); });
+        bar.append(b);
+      };
+      btn('Ж', 'Жирный: выделите слова и нажмите (Ctrl+B)', () => toggleBold(ta), 'sx-fmt-bold');
+      btn('⇥ Отступ', 'Отступ 5 пробелов (Tab). Убрать — Shift+Tab', () => insertText(ta, INDENT));
+      bar.append(mk('span', 'sx-fmt-sep'));
+      SYMBOLS.forEach(([ch, title]) => btn(ch, title, () => insertText(ta, ch)));
+      const hint = mk('div', 'sx-fmt-hint', 'Выделите слова и нажмите Ж или Ctrl+B — на сайте они станут жирными. Tab — отступ.');
+      ta.before(bar);
+      ta.after(hint);
+      ta.addEventListener('keydown', e => {
+        if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          e.preventDefault();
+          if (e.shiftKey) outdent(ta); else insertText(ta, INDENT);
+        } else if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyB')) {
+          e.preventDefault();
+          toggleBold(ta);
+        }
+      });
+    });
+  }
+
   function enhance() {
     try {
       // Старая карточка на Яндекс Картах → актуальная
       document.querySelectorAll('a[href*="176685303534"]').forEach(a => { a.href = MAP_REVIEWS; });
-      header(); footer(); fab(); home(); about(); mobile();
+      header(); footer(); fab(); home(); about(); mobile(); editor();
     } catch (e) { /* улучшения не должны ломать страницу */ }
   }
 
