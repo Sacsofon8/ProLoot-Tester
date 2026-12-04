@@ -323,6 +323,97 @@ public static class GpuBenchmark
         return new GpuSubtestResult(id, value, def.Unit, value / def.Reference * 1000);
     }
 
+    // ---------- Стресс-тест ----------
+
+    /// <summary>
+    /// Длительная нагрузка на видеокарту: тяжёлый вычислительный шейдер, результат которого
+    /// каждые 2 секунды сверяется с первым прогоном (несовпадения — вычислительные ошибки).
+    /// duty &lt; 1 — частичная нагрузка (для теста батареи).
+    /// report(имя видеокарты, отправок, ошибок) вызывается примерно раз в секунду.
+    /// </summary>
+    public static void Stress(double duty, Action<string, long, long> report, CancellationToken ct)
+    {
+        using var gpu = new Gpu();
+        const uint groups = 4096;
+        const uint threads = groups * 256;
+        using var outBuf = gpu.CreateUavBuffer(threads * 4, 4);
+        using var outView = gpu.Device.CreateUnorderedAccessView(outBuf);
+        using var staging = gpu.CreateStaging(threads * 4);
+        using var shader = gpu.Compile("""
+            RWStructuredBuffer<float> Out : register(u0);
+            [numthreads(256, 1, 1)]
+            void main(uint3 id : SV_DispatchThreadID)
+            {
+                float x0 = (id.x & 1023) * 1.0e-4f, x1 = x0 + 0.11f, x2 = x0 + 0.23f, x3 = x0 + 0.37f;
+                float x4 = x0 + 0.41f, x5 = x0 + 0.53f, x6 = x0 + 0.67f, x7 = x0 + 0.79f;
+                [loop] for (uint i = 0; i < 1024; i++)
+                {
+                    x0 = mad(x0, 0.9999f, 0.0001f); x1 = mad(x1, 0.9998f, 0.0002f);
+                    x2 = mad(x2, 0.9997f, 0.0003f); x3 = mad(x3, 0.9996f, 0.0004f);
+                    x4 = mad(x4, x0, 0.0001f) * 0.5f + 0.25f; x5 = mad(x5, x1, 0.0002f) * 0.5f + 0.25f;
+                    x6 = sqrt(abs(x6 * x2) + 0.0001f); x7 = sqrt(abs(x7 * x3) + 0.0002f);
+                }
+                Out[id.x] = x0 + x1 + x2 + x3 + x4 + x5 + x6 + x7;
+            }
+            """);
+
+        var count = (int)threads;
+        float[]? reference = null;
+        var current = new float[count];
+        long done = 0, errors = 0;
+        int batch = 1;
+        var check = Stopwatch.StartNew();
+        var tick = Stopwatch.StartNew();
+
+        while (!ct.IsCancellationRequested)
+        {
+            var t = Stopwatch.StartNew();
+            for (int i = 0; i < batch; i++)
+            {
+                gpu.Context.CSSetShader(shader);
+                gpu.Context.CSSetUnorderedAccessView(0, outView);
+                gpu.Context.Dispatch(groups, 1, 1);
+            }
+            gpu.Wait();
+            done += batch;
+            var ms = t.Elapsed.TotalMilliseconds;
+            // Одна порция — 30–80 мс: видеокарта загружена, а Windows не считает драйвер зависшим
+            if (ms < 30 && batch < 1 << 14) batch *= 2;
+            else if (ms > 80 && batch > 1) batch /= 2;
+
+            if (check.Elapsed.TotalSeconds >= 2)
+            {
+                check.Restart();
+                gpu.Context.CopyResource(staging, outBuf);
+                var mapped = gpu.Context.Map(staging, 0, MapMode.Read, D3DMapFlags.None);
+                Marshal.Copy(mapped.DataPointer, current, 0, count);
+                gpu.Context.Unmap(staging, 0);
+                if (reference == null)
+                {
+                    reference = (float[])current.Clone();
+                }
+                else
+                {
+                    for (int i = 0; i < count; i++)
+                        if (BitConverter.SingleToInt32Bits(current[i]) != BitConverter.SingleToInt32Bits(reference[i])) errors++;
+                }
+            }
+
+            if (tick.Elapsed.TotalSeconds >= 1)
+            {
+                tick.Restart();
+                report(gpu.Info.Name, done, errors);
+            }
+
+            if (duty < 0.999)
+            {
+                var rest = (int)Math.Round(ms * (1 - duty) / Math.Max(duty, 0.01));
+                if (rest > 0) ct.WaitHandle.WaitOne(rest);
+            }
+        }
+        report(gpu.Info.Name, done, errors);
+    }
+
     // ---------- Проверка видеопамяти на ошибки ----------
 
     /// <summary>

@@ -33,7 +33,8 @@ public partial class MainWindow : Window
             new("NavAudio", Glyphs.Audio, () => new AudioPage()),
             new("NavCameras", Glyphs.Camera, () => new CameraPage()),
             new("NavPerformance", "\uEC4A", () => new PerformancePage()),
-            new("NavStress", Glyphs.Stress, () => new PlaceholderPage("NavStress", Glyphs.Stress)),
+            new("NavStress", Glyphs.Stress, () => new StressPage()),
+            new("NavBattery", Glyphs.Battery, () => new BatteryPage()),
             new("NavReport", Glyphs.Report, () => new PlaceholderPage("NavReport", Glyphs.Report)),
         ];
 
