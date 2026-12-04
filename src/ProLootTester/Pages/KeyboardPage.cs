@@ -390,7 +390,7 @@ public sealed class KeyboardPage : UserControl
         // Стрелки вверх/вниз — половинной высоты, как на MacBook
         keys.Add(new KeyDef("ArrowUp", "↑", 13, r5, 1, 0.5));
         keys.Add(new KeyDef("ArrowDown", "↓", 13, r5 + 0.5, 1, 0.5));
-        keys.Add(new KeyDef("ArrowRight", "→", 14, r5));
+        keys.Add(new KeyDef("ArrowRight", "→", 14, r5, 1));
         return keys;
     }
 }
