@@ -39,7 +39,7 @@ public static class PerfBenchmark
 {
     /// <summary>Версии методик: результаты сравнимы только при совпадении версии.</summary>
     public const string CpuMethodology = "cpu-1";
-    public const string MemoryMethodology = "mem-1";
+    public const string MemoryMethodology = "mem-2";
 
     public static volatile int Sink;
 
@@ -175,8 +175,11 @@ public static class PerfBenchmark
     /// <summary>Скорость чтения, записи и копирования всеми потоками; задержка случайного доступа.</summary>
     public static MemoryResult RunMemory(TimeSpan durationPerTest, Action<string> stage, CancellationToken ct)
     {
-        // 256 МБ на массив — заметно больше кэша любого настольного процессора (у Ryzen X3D L3 до 128 МБ)
-        const long bytes = 256L << 20;
+        // Массив должен быть намного больше кэша L3: у Ryzen X3D он 96–128 МБ, и при 256 МБ
+        // заметная часть чтений попадала в кэш, а результат выходил выше физического предела памяти.
+        // Берём 2 ГБ на массив (1 ГБ при малом объёме ОЗУ): доля кэша падает до нескольких процентов.
+        var ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        long bytes = ram >= 12L << 30 ? 2048L << 20 : ram >= 6L << 30 ? 1024L << 20 : 512L << 20;
         var threads = Environment.ProcessorCount;
         var data = GC.AllocateUninitializedArray<long>((int)(bytes / 8));
         var copy = GC.AllocateUninitializedArray<long>((int)(bytes / 8));
