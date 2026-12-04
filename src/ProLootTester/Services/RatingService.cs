@@ -24,6 +24,12 @@ public sealed class Submission
 
 public sealed record SubmitOutcome(SubmitState State, Submission? Submission, string? Error);
 
+/// <summary>Одна метрика сравнения: ваш результат и медиана других с тем же компонентом.</summary>
+public sealed record CompareMetric(string Key, double? Yours, double? Others);
+
+/// <summary>Компонент (процессор, видеокарта, память, накопитель) и его сравнение с другими.</summary>
+public sealed record CompareComponent(string Kind, string Model, int Samples, double? Percentile, List<CompareMetric> Metrics);
+
 /// <summary>Всё, что намерено за один полный прогон «Производительности».</summary>
 public sealed record PerfRunData(
     string RunId,
@@ -358,6 +364,45 @@ public static class RatingService
         {
             return new SubmitOutcome(SubmitState.NetworkError, submission, ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Сравнение результата с другими по каждому компоненту:
+    /// GET /api/bench/results/{id}/compare. Если сайт ещё не поддерживает — null.
+    /// </summary>
+    public static async Task<List<CompareComponent>?> CompareAsync(string id, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await Http.GetAsync($"{Endpoint}/{Uri.EscapeDataString(id)}/compare", ct);
+            if (!response.IsSuccessStatusCode) return null;
+            var node = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
+            var list = new List<CompareComponent>();
+            foreach (var c in node?["components"]?.AsArray() ?? new JsonArray())
+            {
+                if (c == null) continue;
+                var metrics = new List<CompareMetric>();
+                foreach (var m in c["metrics"]?.AsArray() ?? new JsonArray())
+                {
+                    if (m?["key"]?.GetValue<string>() is not string key) continue;
+                    metrics.Add(new CompareMetric(key, Num(m["yours"]), Num(m["others"])));
+                }
+                list.Add(new CompareComponent(
+                    c["kind"]?.GetValue<string>() ?? "",
+                    c["model"]?.GetValue<string>() ?? "",
+                    (int)(Num(c["samples"]) ?? 0),
+                    Num(c["percentile"]),
+                    metrics));
+            }
+            return list;
+        }
+        catch { return null; }
+    }
+
+    private static double? Num(JsonNode? n)
+    {
+        try { return n?.GetValue<double>(); }
+        catch { return null; }
     }
 
     private static async Task<string> SafeReadAsync(HttpResponseMessage response, CancellationToken ct)

@@ -78,6 +78,7 @@ public sealed class PerformancePage : UserControl
     private bool _sending;
     private bool _retryPending;
     private bool _confirmDelete;
+    private readonly StackPanel _compare = new() { Spacing = 6, IsVisible = false };
 
     public PerformancePage()
     {
@@ -202,6 +203,7 @@ public sealed class PerformancePage : UserControl
                 Ui.Text("RatingDesc", 13, Palette.Muted),
                 new WrapPanel { Children = { Spaced(_send), Spaced(_open), Spaced(_delete) } },
                 _rankStatus,
+                _compare,
             },
         });
         rankCard.Margin = new Thickness(0, 14, 0, 0);
@@ -218,7 +220,9 @@ public sealed class PerformancePage : UserControl
         _sensorTimer.Tick += async (_, _) => await PollSensorsAsync();
         _submission = RatingService.LoadLatest();
         Loc.Changed += RenderRating;
+        AttachedToVisualTree += async (_, _) => await LoadCompareAsync();
         Loc.Changed += Render;
+        Loc.Changed += RenderCompare;
         Render();
     }
 
@@ -673,11 +677,13 @@ public sealed class PerformancePage : UserControl
                     _submission = outcome.Submission;
                     _retryPending = false;
                     _rankStatus.Text = Loc.T("RatingAccepted");
+                    _ = LoadCompareAsync();
                     break;
                 case SubmitState.PendingReview:
                     _submission = outcome.Submission;
                     _retryPending = false;
                     _rankStatus.Text = Loc.T("RatingPending");
+                    _ = LoadCompareAsync();
                     break;
                 case SubmitState.RateLimited:
                     _retryPending = true;
@@ -703,6 +709,94 @@ public sealed class PerformancePage : UserControl
         }
     }
 
+    private List<CompareComponent>? _compareData;
+
+    /// <summary>Загрузить сравнение с другими (если сайт уже поддерживает).</summary>
+    private async Task LoadCompareAsync()
+    {
+        if (_submission is not { Deleted: false, Id: string id }) { _compare.IsVisible = false; return; }
+        _compareData = await RatingService.CompareAsync(id);
+        RenderCompare();
+    }
+
+    private static (string Label, string Unit, bool LowerIsBetter, bool Neutral) MetricInfo(string key) => key switch
+    {
+        "cpu.multi" => (Loc.T("TileCpuMulti"), Loc.T("PointsUnit"), false, false),
+        "cpu.single" => (Loc.T("TileCpuSingle"), Loc.T("PointsUnit"), false, false),
+        "gpu.score" => (Loc.T("TileGpu"), Loc.T("PointsUnit"), false, false),
+        "gpu.fp32_tflops" => (Loc.T("Gpu_fp32"), "TFLOPS", false, false),
+        "gpu.memory_gbs" => (Loc.T("Gpu_memory"), "GB/s", false, false),
+        "memory.read_gbs" => (Loc.T("MemRead"), Loc.T("UnitGBsLong"), false, false),
+        "memory.write_gbs" => (Loc.T("MemWrite"), Loc.T("UnitGBsLong"), false, false),
+        "memory.latency_ns" => (Loc.T("MemLatency"), Loc.T("UnitNs"), true, false),
+        "storage.seq1m_q8t1_read_mbs" => ("SEQ1M Q8T1 · " + Loc.T("BenchRead"), Loc.T("UnitMBsLong"), false, false),
+        "storage.seq1m_q8t1_write_mbs" => ("SEQ1M Q8T1 · " + Loc.T("BenchWrite"), Loc.T("UnitMBsLong"), false, false),
+        "storage.rnd4k_q1t1_read_mbs" => ("RND4K Q1T1 · " + Loc.T("BenchRead"), Loc.T("UnitMBsLong"), false, false),
+        "storage.rnd4k_q1t1_write_mbs" => ("RND4K Q1T1 · " + Loc.T("BenchWrite"), Loc.T("UnitMBsLong"), false, false),
+        _ when key.EndsWith("max_power_w") => (Loc.T("CmpPower"), Loc.T("UnitW"), false, true),
+        _ when key.EndsWith("max_temp_c") => (Loc.T("CmpTemp"), "°C", false, true),
+        _ => (key, "", false, true),
+    };
+
+    private void RenderCompare()
+    {
+        _compare.Children.Clear();
+        if (_compareData == null || _compareData.Count == 0 || _submission is { Deleted: true })
+        {
+            _compare.IsVisible = false;
+            return;
+        }
+        _compare.IsVisible = true;
+        var c = CultureInfo.CurrentCulture;
+        var title = Ui.Text("CmpTitle", 15, weight: FontWeight.SemiBold);
+        title.Margin = new Thickness(0, 10, 0, 0);
+        _compare.Children.Add(title);
+
+        foreach (var comp in _compareData)
+        {
+            var head = new TextBlock
+            {
+                Text = comp.Samples > 0
+                    ? $"{comp.Model} · {string.Format(Loc.T("CmpSamplesFmt"), comp.Samples)}" +
+                      (comp.Percentile is double pc ? $" · {string.Format(Loc.T("CmpPercentileFmt"), pc.ToString("0", c))}" : "")
+                    : $"{comp.Model} · {Loc.T("CmpNoOthers")}",
+                FontSize = 13,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = Palette.Purple,
+                Margin = new Thickness(0, 8, 0, 2),
+                TextWrapping = TextWrapping.Wrap,
+            };
+            _compare.Children.Add(head);
+
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,150,190,100") };
+            AddRow(grid, 0, Head(""), Head(Loc.T("CmpYours"), true), Head(Loc.T("CmpOthers"), true), Head(Loc.T("CmpDiff"), true));
+            int row = 1;
+            foreach (var m in comp.Metrics)
+            {
+                var (label, unit, lower, neutral) = MetricInfo(m.Key);
+                string F(double? v) => v is double x ? $"{x.ToString(x >= 100 ? "N0" : "0.##", c)} {unit}".Trim() : "—";
+                string diffText = "—";
+                IBrush diffBrush = Palette.Muted;
+                if (m.Yours is double y && m.Others is double o && o != 0)
+                {
+                    var diff = (y - o) / o * 100;
+                    diffText = $"{(diff >= 0 ? "+" : "")}{diff.ToString("0.#", c)} %";
+                    if (!neutral && Math.Abs(diff) >= 1)
+                    {
+                        var better = lower ? diff < 0 : diff > 0;
+                        diffBrush = new SolidColorBrush(better ? Palette.GoodColor : Palette.WarnColor);
+                    }
+                }
+                AddRow(grid, row++,
+                    Cell(label, Palette.Muted),
+                    Cell(F(m.Yours), Palette.Text, true, true),
+                    Cell(F(m.Others), Palette.Text, true),
+                    Cell(diffText, diffBrush, true));
+            }
+            _compare.Children.Add(grid);
+        }
+    }
+
     private async Task DeleteAsync()
     {
         if (_submission is not { } submission) return;
@@ -717,6 +811,7 @@ public sealed class PerformancePage : UserControl
         _delete.IsEnabled = false;
         var outcome = await RatingService.DeleteAsync(submission);
         _delete.IsEnabled = true;
+        if (outcome.State == SubmitState.Deleted) _compare.IsVisible = false;
         _rankStatus.Text = outcome.State switch
         {
             SubmitState.Deleted => Loc.T("RatingDeleted"),

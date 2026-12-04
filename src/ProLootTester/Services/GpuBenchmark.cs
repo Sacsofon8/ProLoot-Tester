@@ -29,14 +29,14 @@ public static class GpuBenchmark
 {
     public const string Methodology = "gpu-1";
 
-    // Эталон: NVIDIA GeForce RTX 5070 Ti = 1000 баллов на подтест.
-    // Значения предварительные — уточняются по прогону на эталонной видеокарте.
+    // Методика gpu-1. Эталон: NVIDIA GeForce RTX 5070 Ti = 1000 баллов на подтест
+    // (откалибровано по прогону эталонной карты в ProLoot Tester 0.8.0).
     private static readonly (string Id, string Unit, double Reference)[] Subtests =
     [
-        ("fp32", "TFLOPS", 30.0),
-        ("int32", "TIOPS", 15.0),
-        ("memory", "GB/s", 800.0),
-        ("mandelbrot", "Mpix/s", 60000.0),
+        ("fp32", "TFLOPS", 48.97),
+        ("int32", "TIOPS", 27.20),
+        ("memory", "GB/s", 753.0),
+        ("mandelbrot", "Mpix/s", 13881.0),
     ];
 
     private static readonly TimeSpan Duration = TimeSpan.FromSeconds(3);
