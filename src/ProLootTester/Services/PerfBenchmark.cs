@@ -194,6 +194,8 @@ public static class PerfBenchmark
         Parallel.For(0, threads, t => Noise(Slice(copy, t, threads), t + threads));
 
         stage("MemRead");
+        // Прогрев: первые проходы после выделения памяти медленнее (подкачка страниц, виртуальные машины)
+        Bandwidth(threads, TimeSpan.FromMilliseconds(500), ct, t => ReadSum(Slice(data, t, threads)), bytes);
         var read = Bandwidth(threads, durationPerTest, ct, t => ReadSum(Slice(data, t, threads)), bytes);
         stage("MemWrite");
         var write = Bandwidth(threads, durationPerTest, ct, t => { Slice(data, t, threads).Fill(t); return 0; }, bytes);
