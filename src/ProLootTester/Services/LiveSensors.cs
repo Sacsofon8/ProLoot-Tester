@@ -7,7 +7,8 @@ public sealed record LiveSnapshot(
     float? CpuTemp, float? CpuPower, float? CpuClock, float? CpuLoad,
     float? GpuTemp, float? GpuPower, float? GpuClock, float? GpuLoad,
     float? BatteryRateW, float? BatteryRemainingMWh, float? BatteryLevel,
-    float? V12 = null, float? V5 = null, float? V33 = null)
+    float? V12 = null, float? V5 = null, float? V33 = null,
+    float? SystemW = null, float? AdapterW = null)
 {
     /// <summary>Линии блока питания с датчиков материнской платы (только правдоподобные значения).</summary>
     private static float? Rail(List<SensorReading> volts, Func<string, bool> match, float min, float max) =>
@@ -35,7 +36,7 @@ public sealed record LiveSnapshot(
         var cpuLoad = cpu.Where(s => s.Type == SensorType.Load && s.Name.Equals("CPU Total", StringComparison.OrdinalIgnoreCase))
                          .Select(s => s.Value).FirstOrDefault();
 
-        var gpu = data.Where(h => h.Type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel).ToList();
+        var gpu = data.Where(h => h.Type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel or HardwareType.GpuApple).ToList();
         // Дискретная видеокарта важнее встроенной
         var main = gpu.FirstOrDefault(h => h.Type is HardwareType.GpuNvidia or HardwareType.GpuAmd &&
                                            h.Sensors.Any(s => s.Type == SensorType.Power && s.Value > 0))
@@ -68,7 +69,13 @@ public sealed record LiveSnapshot(
         var v33 = Rail(volts, n => !Standby(n) && (n.StartsWith("+3.3V", StringComparison.OrdinalIgnoreCase) || n.StartsWith("3.3V", StringComparison.OrdinalIgnoreCase) ||
                                                     n.StartsWith("3VCC", StringComparison.OrdinalIgnoreCase) || n.StartsWith("+3V3", StringComparison.OrdinalIgnoreCase)), 2.8f, 3.8f);
 
+        // Mac: общая мощность компьютера и мощность от адаптера (SMC)
+        var board = data.Where(h => h.Type == HardwareType.Motherboard).SelectMany(h => h.Sensors)
+                        .Where(s => s.Type == SensorType.Power && s.Value != null).ToList();
+        var systemW = board.Where(s => s.Name == "System Total").Select(s => s.Value).FirstOrDefault();
+        var adapterW = board.Where(s => s.Name == "DC In").Select(s => s.Value).FirstOrDefault();
+
         return new LiveSnapshot(cpuTemp, cpuPower, cpuClock, cpuLoad, gpuTemp, gpuPower, gpuClock, gpuLoad,
-            rate > 0 ? rate : null, remaining > 0 ? remaining : null, level, v12, v5, v33);
+            rate > 0 ? rate : null, remaining > 0 ? remaining : null, level, v12, v5, v33, systemW, adapterW);
     }
 }

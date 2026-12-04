@@ -13,4 +13,6 @@ public enum HardwareType
 {
     Motherboard, SuperIO, Cpu, Memory, GpuNvidia, GpuAmd, GpuIntel, Storage, Network, Cooler,
     EmbeddedController, Psu, Battery,
+    /// <summary>Встроенная видеокарта Apple Silicon (только macOS).</summary>
+    GpuApple,
 }

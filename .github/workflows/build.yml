@@ -80,6 +80,8 @@ jobs:
           PROLOOT_SELFTEST=1 timeout 120 xvfb-run -a ./out/linux/ProLootTester > smoke.log 2>&1; echo "exit code: $?"
           grep -E "SELFTEST|Exception|error" smoke.log | head -60
           echo "----- crash.log -----"; cat ~/.config/ProLootTester/crash.log 2>/dev/null || echo "(нет)"
+          echo "----- службы -----"
+          PROLOOT_SERVICETEST=1 timeout 300 ./out/linux/ProLootTester 2>&1 | cut -c1-3000 | head -120
 
       - name: Build tar.gz and AppImage
         run: |
@@ -151,8 +153,10 @@ jobs:
           rm -f "$HOME/Library/Application Support/ProLootTester/crash.log"
           set +e
           PROLOOT_SELFTEST=1 perl -e 'alarm shift; exec @ARGV' 150 "$app/Contents/MacOS/ProLootTester" > selftest.log 2>&1; echo "exit code: $?"
-          grep -E "SELFTEST|Exception|Unhandled|Abort" selftest.log | head -60 || true
+          head -c 6000 selftest.log || true
           echo "----- crash.log -----"; cat "$HOME/Library/Application Support/ProLootTester/crash.log" 2>/dev/null || echo "(нет)"
+          echo "----- службы (без окна) -----"
+          PROLOOT_SERVICETEST=1 perl -e 'alarm shift; exec @ARGV' 400 "$app/Contents/MacOS/ProLootTester" 2>&1 | cut -c1-3000 | head -150; echo "exit code: $?"
           ls -1t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i proloot | head -3 | while read f; do echo "== $f"; head -c 4000 ~/Library/Logs/DiagnosticReports/"$f"; done || true
           set -e
           arch=${{ matrix.rid }}; arch=${arch#osx-}

@@ -32,7 +32,46 @@ public static class DiskBenchmark
     private const FileOptions NoBuffering = (FileOptions)0x20000000;
     private const FileOptions IoOptions = FileOptions.Asynchronous | FileOptions.WriteThrough | NoBuffering;
 
-    public static string TempFolder(string root) => Path.Combine(root, "ProLootTesterTemp");
+    public static string TempFolder(string root) => Path.Combine(WorkRoot(root), "ProLootTesterTemp");
+
+    /// <summary>
+    /// Куда писать тестовый файл. В Windows — корень выбранного раздела. В macOS и Linux корень
+    /// системного раздела закрыт для записи, поэтому для «/» берётся домашняя папка (тот же накопитель).
+    /// </summary>
+    public static string WorkRoot(string mount) =>
+        OperatingSystem.IsWindows() || mount != "/" ? mount : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    // ---------- macOS и Linux: чтение и запись в обход кэша ОС ----------
+
+    [DllImport("libc", SetLastError = true, EntryPoint = "open")]
+    private static extern int PosixOpen(string path, int flags, int mode);
+
+    [DllImport("libc", SetLastError = true, EntryPoint = "fcntl")]
+    private static extern int Fcntl(int fd, int cmd, int arg);
+
+    /// <summary>
+    /// Открыть файл без кэша: в macOS — F_NOCACHE, в Linux — O_DIRECT (буферы и смещения выровнены по 4 КиБ).
+    /// </summary>
+    private static SafeFileHandle OpenDirect(string path, bool create)
+    {
+        const int ORdwr = 2;
+        int flags = ORdwr;
+        if (OperatingSystem.IsMacOS()) flags |= create ? 0x200 | 0x400 : 0; // O_CREAT | O_TRUNC
+        else
+        {
+            flags |= create ? 0x40 | 0x200 : 0; // O_CREAT | O_TRUNC
+            flags |= RuntimeInformation.ProcessArchitecture is Architecture.Arm64 or Architecture.Arm ? 0x10000 : 0x4000; // O_DIRECT
+        }
+        var fd = PosixOpen(path, flags, 0x1A4); // 0644
+        if (fd < 0) throw new IOException($"open: errno {Marshal.GetLastPInvokeError()}");
+        if (OperatingSystem.IsMacOS() && Fcntl(fd, 48, 1) != 0) // F_NOCACHE
+        {
+            var err = Marshal.GetLastPInvokeError();
+            new SafeFileHandle(fd, true).Dispose();
+            throw new IOException($"F_NOCACHE: errno {err}");
+        }
+        return new SafeFileHandle(fd, true);
+    }
 
     /// <summary>
     /// Запустить все тесты. prepare(доля 0..1) — подготовка файла;
@@ -74,7 +113,9 @@ public static class DiskBenchmark
     private static async Task PrepareAsync(string path, long size, Action<double> progress, CancellationToken ct)
     {
         const int chunk = 8 << 20;
-        using var handle = File.OpenHandle(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None, IoOptions, size);
+        using var handle = OperatingSystem.IsWindows()
+            ? File.OpenHandle(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None, IoOptions, size)
+            : OpenDirect(path, create: true);
         using var buffer = new AlignedBuffer(chunk);
         System.Random.Shared.NextBytes(buffer.GetSpan());
 
@@ -82,7 +123,8 @@ public static class DiskBenchmark
         {
             ct.ThrowIfCancellationRequested();
             var len = (int)Math.Min(chunk, size - offset);
-            await RandomAccess.WriteAsync(handle, buffer.Memory[..len], offset, ct);
+            if (OperatingSystem.IsWindows()) await RandomAccess.WriteAsync(handle, buffer.Memory[..len], offset, ct);
+            else RandomAccess.Write(handle, buffer.GetSpan()[..len], offset);
             progress((double)(offset + len) / size);
         }
     }
@@ -95,9 +137,13 @@ public static class DiskBenchmark
     /// </summary>
     private static async Task<BenchMeasure> MeasureAsync(string path, long size, BenchTest test, bool write, TimeSpan duration, CancellationToken ct)
     {
-        var useAsync = test.Queue > 1;
+        // В macOS и Linux нет IOCP: очередь глубиной Q держат Q потоков с синхронным pread/pwrite
+        // на одном файле без кэша (как fio с ioengine=psync и numjobs=Q).
+        var posix = !OperatingSystem.IsWindows();
+        var useAsync = test.Queue > 1 && !posix;
         using var handle = useAsync
             ? null
+            : posix ? OpenDirect(path, create: false)
             : File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite, FileOptions.WriteThrough | NoBuffering);
 
         long blocks = size / test.BlockSize;
@@ -114,7 +160,7 @@ public static class DiskBenchmark
 
         void ThreadBody(int threadIndex)
         {
-            var buffers = Enumerable.Range(0, test.Queue).Select(_ => new AlignedBuffer(test.BlockSize)).ToArray();
+            var buffers = Enumerable.Range(0, posix ? 1 : test.Queue).Select(_ => new AlignedBuffer(test.BlockSize)).ToArray();
             try
             {
                 foreach (var b in buffers) System.Random.Shared.NextBytes(b.GetSpan());
@@ -151,14 +197,16 @@ public static class DiskBenchmark
             }
         }
 
-        var threads = Enumerable.Range(0, test.Threads).Select(i =>
+        // Q32T16 = 512 запросов; больше 128 потоков ничего не добавляет, только накладные расходы.
+        var threadCount = posix ? Math.Min(test.Threads * test.Queue, 128) : test.Threads;
+        var threads = Enumerable.Range(0, threadCount).Select(i =>
         {
             var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var thread = new Thread(() =>
             {
                 try { ThreadBody(i); tcs.SetResult(); }
                 catch (Exception ex) { tcs.SetException(ex); }
-            })
+            }, 256 * 1024)
             { IsBackground = true, Name = $"Bench T{i}", Priority = ThreadPriority.AboveNormal };
             thread.Start();
             return tcs.Task;

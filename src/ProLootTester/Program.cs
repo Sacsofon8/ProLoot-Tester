@@ -29,6 +29,11 @@ internal static class Program
         try
         {
             Loc.Init();
+            if (Environment.GetEnvironmentVariable("PROLOOT_SERVICETEST") == "1")
+            {
+                ServiceTest.Run();
+                return;
+            }
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         catch (Exception ex)

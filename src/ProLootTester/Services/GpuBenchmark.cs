@@ -39,7 +39,7 @@ public static class GpuBenchmark
         ("mandelbrot", "Mpix/s", 13881.0),
     ];
 
-    private static readonly TimeSpan Duration = TimeSpan.FromSeconds(3);
+    internal static readonly TimeSpan Duration = TimeSpan.FromSeconds(3);
 
     // ---------- Выбор видеокарты ----------
 
@@ -176,13 +176,27 @@ public static class GpuBenchmark
 
     // ---------- Подтесты ----------
 
-    private const uint Groups = 2048;
-    private const uint Threads = Groups * 256;
-    private const uint FpIter = 2048;
-    private const uint IntIter = 2048;
-    private const uint MandelSize = 1024;
+    internal const uint Groups = 2048;
+    internal const uint Threads = Groups * 256;
+    internal const uint FpIter = 2048;
+    internal const uint IntIter = 2048;
+    internal const uint MandelSize = 1024;
 
-    public static GpuResult Run(Action<string> stage, CancellationToken ct)
+    /// <summary>Тест видеокарты: Direct3D 11 в Windows, Metal в macOS (те же ядра и подсчёт).</summary>
+    public static GpuResult Run(Action<string> stage, CancellationToken ct) =>
+        OperatingSystem.IsMacOS() ? MetalBenchmark.Run(stage, ct) : RunD3D(stage, ct);
+
+    public static void Stress(double duty, Action<string, long, long> report, CancellationToken ct)
+    {
+        if (OperatingSystem.IsMacOS()) MetalBenchmark.Stress(duty, report, ct);
+        else StressD3D(duty, report, ct);
+    }
+
+    public static VramTestResult TestVram(Action<double> progress, CancellationToken ct) =>
+        OperatingSystem.IsMacOS() ? MetalBenchmark.TestVram(progress, ct) : TestVramD3D(progress, ct);
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static GpuResult RunD3D(Action<string> stage, CancellationToken ct)
     {
         using var gpu = new Gpu();
         var results = new List<GpuSubtestResult>();
@@ -317,7 +331,7 @@ public static class GpuBenchmark
         return new GpuResult(gpu.Info, results, score);
     }
 
-    private static GpuSubtestResult Make(string id, double value)
+    internal static GpuSubtestResult Make(string id, double value)
     {
         var def = Subtests.First(s => s.Id == id);
         return new GpuSubtestResult(id, value, def.Unit, value / def.Reference * 1000);
@@ -331,7 +345,8 @@ public static class GpuBenchmark
     /// duty &lt; 1 — частичная нагрузка (для теста батареи).
     /// report(имя видеокарты, отправок, ошибок) вызывается примерно раз в секунду.
     /// </summary>
-    public static void Stress(double duty, Action<string, long, long> report, CancellationToken ct)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void StressD3D(double duty, Action<string, long, long> report, CancellationToken ct)
     {
         using var gpu = new Gpu();
         const uint groups = 4096;
@@ -420,7 +435,8 @@ public static class GpuBenchmark
     /// Заполняет до ~90 % видеопамяти блоками по 256 МиБ, записывает узоры и проверяет их.
     /// Ошибки считаются на видеокарте атомарным счётчиком.
     /// </summary>
-    public static VramTestResult TestVram(Action<double> progress, CancellationToken ct)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static VramTestResult TestVramD3D(Action<double> progress, CancellationToken ct)
     {
         using var gpu = new Gpu();
         const uint chunkBytes = 256u << 20;
@@ -514,6 +530,15 @@ public static class GpuBenchmark
             }
         }
     }
+
+    internal static readonly string[] VramPatterns =
+    [
+        "(i * 2654435761u) ^ SEED",
+        "~((i * 2654435761u) ^ SEED)",
+        "0xAAAAAAAAu",
+        "0x55555555u",
+        "(i ^ (i >> 7) ^ (i << 11)) * 0x9E3779B9u + SEED",
+    ];
 
     private static string PatternShader(string pattern, uint seed, uint count, uint groups, bool verify)
     {

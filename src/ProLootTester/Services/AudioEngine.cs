@@ -8,8 +8,65 @@ public sealed record AudioDevice(string Id, string Name, bool IsDefault);
 
 public enum ToneKind { Left, Right, Both, Sweep, Bass, Rattle }
 
-/// <summary>Воспроизведение тестовых сигналов и запись с микрофона через WASAPI (NAudio).</summary>
+internal interface IAudioBackend : IDisposable
+{
+    float Volume { get; set; }
+    event Action? RecordingFinished;
+    event Action? PlaybackFinished;
+    bool HasRecording { get; }
+    bool IsRecording { get; }
+    float TakePeak();
+    void PlayTone(string deviceId, ToneKind kind);
+    void PlayRecording(string deviceId);
+    void StopPlayback();
+    void StartCapture(string deviceId);
+    void StopCapture();
+    void StartRecording(TimeSpan length);
+}
+
+/// <summary>
+/// Тестовые сигналы и запись с микрофона: WASAPI (NAudio) в Windows, AudioQueue в macOS.
+/// Реализации создаются в отдельных методах, чтобы в macOS не загружалась NAudio.
+/// </summary>
 public sealed class AudioEngine : IDisposable
+{
+    private readonly IAudioBackend _impl = Create();
+
+    public static bool Supported => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
+    private static IAudioBackend Create() => OperatingSystem.IsMacOS() ? CreateMac() : CreateWindows();
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static IAudioBackend CreateMac() => new MacAudioBackend();
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static IAudioBackend CreateWindows() => new WasapiAudio();
+
+    public static List<AudioDevice> Devices(bool input) =>
+        OperatingSystem.IsMacOS() ? Platform.Mac.MacAudio.Devices(input) : WindowsDevices(input);
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static List<AudioDevice> WindowsDevices(bool input) => WasapiAudio.Devices(input);
+
+    public event Action? RecordingFinished { add => _impl.RecordingFinished += value; remove => _impl.RecordingFinished -= value; }
+    public event Action? PlaybackFinished { add => _impl.PlaybackFinished += value; remove => _impl.PlaybackFinished -= value; }
+    public bool HasRecording => _impl.HasRecording;
+    public bool IsRecording => _impl.IsRecording;
+    public float TakePeak() => _impl.TakePeak();
+    public float Volume { get => _impl.Volume; set => _impl.Volume = value; }
+    public void PlayTone(string deviceId, ToneKind kind) => _impl.PlayTone(deviceId, kind);
+    public void PlayRecording(string deviceId) => _impl.PlayRecording(deviceId);
+    public void StopPlayback() => _impl.StopPlayback();
+    public void StartCapture(string deviceId) => _impl.StartCapture(deviceId);
+    public void StopCapture() => _impl.StopCapture();
+    public void StartRecording(TimeSpan length) => _impl.StartRecording(length);
+    public void Dispose() => _impl.Dispose();
+}
+
+internal sealed class MacAudioBackend : Platform.Mac.MacAudio, IAudioBackend;
+
+/// <summary>Воспроизведение тестовых сигналов и запись с микрофона через WASAPI (NAudio).</summary>
+internal sealed class WasapiAudio : IAudioBackend
 {
     private const int SampleRate = 48000;
 

@@ -100,8 +100,10 @@ public static class Posix
     {
         if (IsMac)
         {
-            var model = Run("sysctl", "-n hw.model");
-            var ff = model != null && model.Contains("Book", StringComparison.OrdinalIgnoreCase) ? "laptop" : "desktop";
+            var id = Mac.MacInfo.ModelId;
+            var machine = Mac.MacInfo.MachineName;
+            var model = machine != null && id != null ? $"{machine} ({id})" : machine ?? id;
+            var ff = (machine ?? id ?? "").Contains("Book", StringComparison.OrdinalIgnoreCase) ? "laptop" : "desktop";
             return ("Apple", model, null, ff);
         }
         var vendor = Read("/sys/class/dmi/id/sys_vendor");
@@ -128,11 +130,15 @@ public static class Posix
         var threads = Environment.ProcessorCount;
         if (IsMac)
         {
-            var name = Run("sysctl", "-n machdep.cpu.brand_string") ?? "Apple";
+            var name = Mac.MacInfo.ChipName;
             int.TryParse(Run("sysctl", "-n hw.physicalcpu"), out var cores);
             long.TryParse(Run("sysctl", "-n hw.l2cachesize"), out var l2);
             long.TryParse(Run("sysctl", "-n hw.l3cachesize"), out var l3);
-            return new CpuInfo(name, cores > 0 ? cores : threads, threads, null, l2 > 0 ? l2 / 1024 : null, l3 > 0 ? l3 / 1024 : null);
+            // У Apple Silicon L2 общий на кластер: складываем кластеры P и E
+            if (Mac.MacInfo.AppleSilicon && Mac.MacInfo.L2 is { PKb: > 0 } cl)
+                l2 = (cl.PKb + cl.EKb) * 1024;
+            var maxMhz = Mac.MacInfo.AppleSilicon ? Mac.MacSensors.MaxCpuMhz : null;
+            return new CpuInfo(name, cores > 0 ? cores : threads, threads, maxMhz, l2 > 0 ? l2 / 1024 : null, l3 > 0 ? l3 / 1024 : null);
         }
         var info = Read("/proc/cpuinfo") ?? "";
         var model = Regex.Match(info, @"^model name\s*:\s*(.+)$", RegexOptions.Multiline).Groups[1].Value.Trim();
@@ -183,6 +189,9 @@ public static class Posix
                     if (vram != null && Regex.Match(vram, @"(\d+)\s*(GB|MB)") is { Success: true } vm)
                         mb = long.Parse(vm.Groups[1].Value) * (vm.Groups[2].Value == "GB" ? 1024 : 1);
                     var vendor = name.Contains("AMD") || name.Contains("Radeon") ? "AMD" : name.Contains("Intel") ? "Intel" : name.Contains("NVIDIA") ? "NVIDIA" : "Apple";
+                    // Как в тесте Metal: «Apple M3 Pro (18-core GPU)»
+                    if (vendor == "Apple" && Mac.MacInfo.GpuCores() is > 0 and var gc && !name.Contains("core", StringComparison.OrdinalIgnoreCase))
+                        name = $"{name} ({gc}-core GPU)";
                     list.Add(new GpuInfo(name, vendor, mb, null, vendor is "AMD" or "NVIDIA", null));
                 }
             }
@@ -228,8 +237,44 @@ public static class Posix
         var disks = new List<DiskHealth>();
         if (IsMac)
         {
-            foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed && d.Name == "/"))
-                disks.Add(new DiskHealth { DeviceId = "0", Name = "Apple SSD", Bus = "NVMe", MediaType = 4, Size = d.TotalSize, Volumes = ["/"] });
+            var ssds = Mac.MacInfo.Ssds();
+            var smart = Mac.NvmeSmart.ReadCached();
+            if (ssds.Count == 0)
+                foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady && d.Name == "/"))
+                    ssds.Add(new Mac.MacInfo.Ssd("Apple SSD", null, null, d.TotalSize, null, null));
+            for (int i = 0; i < ssds.Count; i++)
+            {
+                var s = ssds[i];
+                var disk = new DiskHealth
+                {
+                    DeviceId = i.ToString(CultureInfo.InvariantCulture),
+                    Name = s.Name,
+                    Serial = s.Serial ?? "",
+                    Firmware = s.Firmware ?? "",
+                    Bus = "NVMe",
+                    MediaType = 4,
+                    Size = s.Bytes,
+                    WindowsHealth = s.Smart switch { "Verified" => Health.Good, null => Health.None, _ => Health.Bad },
+                };
+                // Встроенный SSD — первый; на нём системный раздел и журнал SMART
+                if (i == 0)
+                {
+                    disk.Volumes.Add("/");
+                    if (smart != null)
+                    {
+                        disk.PercentageUsed = smart.PercentageUsed;
+                        disk.AvailableSpare = smart.AvailableSpare;
+                        disk.SpareThreshold = smart.SpareThreshold;
+                        disk.DataReadGb = smart.ReadGb;
+                        disk.DataWrittenGb = smart.WrittenGb;
+                        disk.PowerOnHours = smart.PowerOnHours;
+                        disk.LiveTemperature = smart.TemperatureC;
+                        disk.ReadErrorsUncorrected = smart.MediaErrors;
+                        disk.StartStopCycles = smart.PowerCycles;
+                    }
+                }
+                disks.Add(disk);
+            }
             return disks;
         }
         if (!Directory.Exists("/sys/block")) return disks;
@@ -377,7 +422,14 @@ public static class Posix
                 ["capacity_gb"] = (long)Math.Round(d.Size / 1e9),
                 ["link"] = d.Link?.ToJson(),
                 ["system_drive"] = d.Volumes.Contains("/"),
-                ["health"] = new JsonObject { ["verdict"] = "good", ["windows_status"] = null, ["life_left_pct"] = null, ["written_tb"] = null, ["power_on_hours"] = null },
+                ["health"] = new JsonObject
+                {
+                    ["verdict"] = d.Evaluate().Verdict switch { Health.Bad => "bad", Health.Warn => "warn", _ => "good" },
+                    ["windows_status"] = null,
+                    ["life_left_pct"] = d.Life is double life ? Math.Round(life) : null,
+                    ["written_tb"] = d.DataWrittenGb is double w ? Math.Round(w / 1000, 2) : null,
+                    ["power_on_hours"] = d.PowerOnHours is double h ? (long)h : null,
+                },
             });
         var bat = Battery();
         var mem = MemoryTotalGb();
@@ -395,7 +447,16 @@ public static class Posix
                 ["l2_kb"] = cpu.L2Kb,
                 ["l3_kb"] = cpu.L3Kb,
             },
-            ["memory"] = new JsonObject { ["total_gb"] = mem is double m ? (long)Math.Round(m) : null, ["type"] = null, ["speed_mts"] = null, ["modules"] = new JsonArray() },
+            ["memory"] = IsMac
+                ? new JsonObject
+                {
+                    ["total_gb"] = mem is double mm ? (long)Math.Round(mm) : null,
+                    ["type"] = Mac.MacInfo.MemoryType,
+                    ["speed_mts"] = Mac.MacInfo.MemorySpeed,
+                    ["modules"] = new JsonArray(),
+                    ["unified"] = Mac.MacInfo.AppleSilicon,
+                }
+                : new JsonObject { ["total_gb"] = mem is double m ? (long)Math.Round(m) : null, ["type"] = null, ["speed_mts"] = null, ["modules"] = new JsonArray() },
             ["gpus"] = gpus,
             ["storage"] = storage,
             ["displays"] = new JsonArray(),
@@ -419,6 +480,11 @@ public static class Posix
         computer.AddText("Manufacturer", dev.Vendor);
         computer.AddText("Model", dev.Model);
         computer.AddText("Motherboard", dev.Board);
+        if (IsMac)
+        {
+            computer.AddText("ModelNumber", Mac.MacInfo.ModelNumber);
+            computer.AddText("Firmware", Mac.MacInfo.Firmware);
+        }
         list.Add(computer);
 
         var osSec = new InfoSection("SecOs", Glyphs.Os);
@@ -432,13 +498,26 @@ public static class Posix
         var cpu = Cpu();
         var cpuSec = new InfoSection("SecCpu", Glyphs.Cpu);
         cpuSec.AddText("Name", cpu.Name);
-        cpuSec.Add("Cores", () => $"{cpu.Cores} / {cpu.Threads}");
+        if (IsMac && Mac.MacInfo.AppleSilicon && Mac.MacInfo.PerformanceCores is > 0 and var pc)
+        {
+            var ec = Mac.MacInfo.EfficiencyCores;
+            cpuSec.Add("Cores", () => string.Format(Loc.T("CoresPeFmt"), cpu.Cores, pc, ec));
+        }
+        else cpuSec.Add("Cores", () => $"{cpu.Cores} / {cpu.Threads}");
         if (cpu.MaxMhz is double mhz) cpuSec.Add("MaxClock", () => $"{mhz:0} {Loc.T("UnitMHz")}");
         if (cpu.L2Kb is long l2 && cpu.L3Kb is long l3) cpuSec.Add("Cache", () => $"{Fmt.MemSize(l2 * 1024.0)} / {Fmt.MemSize(l3 * 1024.0)}");
         list.Add(cpuSec);
 
         var ram = new InfoSection("SecRam", Glyphs.Ram);
         if (MemoryTotalGb() is double gb) ram.Add("Installed", () => $"{gb:0.#} {Loc.T("UnitGB")}");
+        if (IsMac)
+        {
+            var type = Mac.MacInfo.MemoryType;
+            var speed = Mac.MacInfo.MemorySpeed;
+            if (type != null) ram.Add("MemType", () => speed is int sp ? $"{type}-{sp}" : type);
+            ram.AddText("Manufacturer", Mac.MacInfo.MemoryVendor);
+            if (Mac.MacInfo.AppleSilicon) ram.Add("MemArch", () => Loc.T("UnifiedMemory"));
+        }
         list.Add(ram);
 
         var gpuSec = new InfoSection("SecGpu", Glyphs.Gpu);
@@ -449,6 +528,7 @@ public static class Posix
             gpuSec.AddText("Name", g.Name);
             if (g.VramMb > 0) gpuSec.Add("VideoMemory", () => $"{g.VramMb:N0} {Loc.T("UnitMB")}");
             gpuSec.AddText("Driver", g.Driver);
+            if (IsMac && g.Vendor == "Apple") gpuSec.AddText("MetalSupport", Mac.MacInfo.MetalFamily);
             if (g.Link is { } link) gpuSec.Add("PcieBus", () => LinkInfo.GpuText(link));
         }
         list.Add(gpuSec);
@@ -466,6 +546,14 @@ public static class Posix
             if (bat.HealthPct is double hp)
                 batSec.Add("Wear", () => $"{100 - hp:0} %", hp >= 80 ? Health.Good : hp >= 60 ? Health.Warn : Health.Bad);
             if (bat.Cycles is int cy) batSec.Add("Cycles", () => cy.ToString(CultureInfo.CurrentCulture));
+            if (IsMac && Mac.MacInfo.BatteryHealth() is { Condition: { } cond } bh)
+                batSec.Add("MacBatteryCondition", () => cond switch
+                {
+                    "Good" or "Normal" => Loc.T("BatteryCondGood"),
+                    "Fair" => Loc.T("BatteryCondFair"),
+                    _ => Loc.T("BatteryCondService"),
+                } + (bh.MaxCapacityPct is double mc ? $" · {mc:0} %" : ""),
+                cond is "Good" or "Normal" ? Health.Good : cond == "Fair" ? Health.Warn : Health.Bad);
         }
         list.Add(batSec);
         return list;

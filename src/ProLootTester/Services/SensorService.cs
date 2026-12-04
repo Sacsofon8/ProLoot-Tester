@@ -85,7 +85,7 @@ public sealed class SensorService : IDisposable
             if (_computer != null || _posix) return;
             if (!OperatingSystem.IsWindows())
             {
-                _posix = OperatingSystem.IsLinux();
+                _posix = OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
                 return;
             }
             try
@@ -102,7 +102,7 @@ public sealed class SensorService : IDisposable
     /// <summary>Обновить все датчики и вернуть снимок (вызывать не из UI-потока).</summary>
     public List<HardwareReading> Read()
     {
-        if (_posix) return Hwmon.Read();
+        if (_posix) return OperatingSystem.IsMacOS() ? Platform.Mac.MacSensors.Read() : Hwmon.Read();
         lock (_lock)
         {
             return _computer == null ? [] : LhmBackend.Read(_computer);

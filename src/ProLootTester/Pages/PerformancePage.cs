@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using ProLootTester.Localization;
 using ProLootTester.Services;
+using ProLootTester.Services.Platform;
 using ProLootTester.UI;
 
 namespace ProLootTester.Pages;
@@ -108,19 +109,15 @@ public sealed class PerformancePage : UserControl
         _withGpu.Content = gpuLabel;
         var diskLabel = new TextBlock { FontSize = 13 };
         _withDisk.Content = diskLabel;
-        void DiskLabel() => diskLabel.Text = string.Format(Loc.T("IncludeDiskFmt"), SystemDrive.TrimEnd('\\'));
+        void DiskLabel() => diskLabel.Text = string.Format(Loc.T("IncludeDiskFmt"), Caps.MountLabel(SystemDrive));
         DiskLabel();
         Loc.Changed += DiskLabel;
-        if (!OperatingSystem.IsWindows())
+        if (!Caps.GpuCompute)
         {
-            // Тесты видеокарты (Direct3D 11) и накопителя (ввод-вывод Windows) пока есть только в Windows
-            _withGpu.IsChecked = _withDisk.IsChecked = false;
-            _withGpu.IsEnabled = _withDisk.IsEnabled = false;
-            void Suffix()
-            {
-                gpuLabel.Text = $"{Loc.T("IncludeGpu")} ({Loc.T("OnlyWindowsShort")})";
-                diskLabel.Text = $"{string.Format(Loc.T("IncludeDiskFmt"), SystemDrive.TrimEnd('\\'))} ({Loc.T("OnlyWindowsShort")})";
-            }
+            // Тест видеокарты: Direct3D 11 (Windows) или Metal (macOS); в Linux пока нет
+            _withGpu.IsChecked = false;
+            _withGpu.IsEnabled = false;
+            void Suffix() => gpuLabel.Text = $"{Loc.T("IncludeGpu")} ({Loc.T("NotOnLinuxShort")})";
             Suffix();
             Loc.Changed += Suffix;
         }
@@ -406,7 +403,8 @@ public sealed class PerformancePage : UserControl
             PerfResults.MaxGpuTemp = _maxGpuTemp;
             PerfResults.MaxGpuPower = _maxGpuPower;
             PerfResults.MaxGpuClock = _maxGpuClock;
-            _withGpu.IsEnabled = _withDisk.IsEnabled = OperatingSystem.IsWindows();
+            _withGpu.IsEnabled = Caps.GpuCompute;
+            _withDisk.IsEnabled = Caps.DiskBench;
             _cts.Dispose();
             _cts = null;
             _progress.IsVisible = false;
@@ -456,7 +454,7 @@ public sealed class PerformancePage : UserControl
             if (clockMax is float cl) _maxClock = Math.Max(_maxClock ?? cl, cl);
 
             // Видеокарты
-            var gpu = data.Where(h => h.Type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
+            var gpu = data.Where(h => h.Type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel or HardwareType.GpuApple)
                           .SelectMany(h => h.Sensors).Where(s => s.Value != null).ToList();
             var gTemp = gpu.Where(s => s.Type == SensorType.Temperature && !SensorNames.IsThreshold(s.Name) &&
                                        !s.Name.Contains("Hot Spot", StringComparison.OrdinalIgnoreCase) &&
@@ -542,7 +540,7 @@ public sealed class PerformancePage : UserControl
             Cell(Loc.T("TotalScore"), Palette.Accent, bold: true),
             Cell("", Palette.Text),
             Cell(g != null ? g.Score.ToString("N0", c) : "—", Palette.Accent, true, true));
-        _vramButton.IsEnabled = _cts == null && !_vramRunning && OperatingSystem.IsWindows();
+        _vramButton.IsEnabled = _cts == null && !_vramRunning && Caps.GpuCompute;
         if (!_vramRunning)
             _vramStatus.Text = PerfResults.Vram is { } vr
                 ? vr.Passed
@@ -558,7 +556,7 @@ public sealed class PerformancePage : UserControl
         _tileDisk.Text = seq != null ? seq.MBps.ToString("N0", c) : "—";
         _tileDiskSub.Text = $"{Loc.T("UnitMBsLong")} · SEQ1M Q8T1";
         _diskModel.Text = disk != null
-            ? $"{SystemDrive.TrimEnd('\\')} · {disk.DiskModel ?? Loc.T("Unknown")} · {disk.FileSizeMiB} MiB" +
+            ? $"{Caps.MountLabel(SystemDrive)} · {disk.DiskModel ?? Loc.T("Unknown")} · {disk.FileSizeMiB} MiB" +
               (PerfResults.DiskLink is { } dl ? $" · {dl.Text(Loc.T("LinkSupports"))}" : "")
             : PerfResults.DiskError != null ? $"{Loc.T("BenchError")}: {PerfResults.DiskError}" : Loc.T("DiskNotRun");
         _diskTable.Children.Clear();
@@ -598,7 +596,7 @@ public sealed class PerformancePage : UserControl
         _thermal.IsVisible = parts.Count > 0;
     }
 
-    private static string SystemDrive => Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+    private static string SystemDrive => Caps.SystemMount;
 
     /// <summary>Проверка видеопамяти на ошибки (отдельно от прогона, около минуты).</summary>
     private async Task VramTestAsync()

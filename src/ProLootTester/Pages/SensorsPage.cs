@@ -363,7 +363,7 @@ public sealed class SensorsPage : UserControl
     private static bool IsCpu(HardwareReading h) => h.Type == HardwareType.Cpu;
 
     private static bool IsGpu(HardwareReading h) =>
-        h.Type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
+        h.Type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel or HardwareType.GpuApple;
 
     /// <summary>Дискретная видеокарта важнее встроенной: NVIDIA, затем AMD, затем Intel.</summary>
     private static int GpuRank(HardwareType t) => t switch
@@ -448,7 +448,7 @@ public sealed class SensorsPage : UserControl
     private static int HardwareOrder(HardwareType t) => t switch
     {
         HardwareType.Cpu => 0,
-        HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel => 1,
+        HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel or HardwareType.GpuApple => 1,
         HardwareType.Memory => 2,
         HardwareType.Motherboard or HardwareType.SuperIO => 3,
         HardwareType.Storage => 4,
@@ -459,7 +459,7 @@ public sealed class SensorsPage : UserControl
     private static string HardwareGlyph(HardwareType t) => t switch
     {
         HardwareType.Cpu => Glyphs.Cpu,
-        HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel => Glyphs.Gpu,
+        HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel or HardwareType.GpuApple => Glyphs.Gpu,
         HardwareType.Memory => Glyphs.Ram,
         HardwareType.Storage => Glyphs.Storage,
         HardwareType.Battery => Glyphs.Battery,

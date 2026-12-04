@@ -67,11 +67,6 @@ public sealed class StoragePage : UserControl
 
         _startBench = Ui.MakeButton("BenchStart", "", "accent");
         _startBench.Click += async (_, _) => await ToggleBenchAsync();
-        if (!OperatingSystem.IsWindows())
-        {
-            _startBench.IsEnabled = false;
-            ToolTip.SetTip(_startBench, Loc.T("OnlyWindowsShort"));
-        }
 
         var benchTitle = Ui.Text("BenchTitle", 20, weight: FontWeight.Bold);
         benchTitle.Margin = new Thickness(0, 22, 0, 4);
@@ -321,11 +316,26 @@ public sealed class StoragePage : UserControl
         return Ui.Card(new StackPanel { Children = { controls, table, note } });
     }
 
+    /// <summary>
+    /// В macOS и Linux DriveInfo перечисляет и служебные разделы (/System/Volumes/…, /boot, /snap…).
+    /// Оставляем системный раздел и подключённые пользователем диски.
+    /// </summary>
+    private static bool UserMount(DriveInfo d)
+    {
+        if (OperatingSystem.IsWindows()) return true;
+        try { if (d.TotalSize < 1L << 30) return false; } catch { return false; }
+        var n = d.Name;
+        return n == "/"
+            || (OperatingSystem.IsMacOS() && n.StartsWith("/Volumes/", StringComparison.Ordinal))
+            || (OperatingSystem.IsLinux() && (n.StartsWith("/media/", StringComparison.Ordinal) || n.StartsWith("/run/media/", StringComparison.Ordinal)
+                || n.StartsWith("/mnt/", StringComparison.Ordinal) || n == "/home"));
+    }
+
     private void BuildDriveButtons()
     {
         _driveButtons.Children.Clear();
         var drives = DriveInfo.GetDrives()
-            .Where(d => d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable)
+            .Where(d => d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable && UserMount(d))
             .ToList();
         if (_drive == null || drives.All(d => d.Name != _drive)) _drive = drives.FirstOrDefault()?.Name;
 
@@ -398,7 +408,6 @@ public sealed class StoragePage : UserControl
 
     private async Task ToggleBenchAsync()
     {
-        if (!OperatingSystem.IsWindows()) return;
         if (_cts != null)
         {
             _cts.Cancel();

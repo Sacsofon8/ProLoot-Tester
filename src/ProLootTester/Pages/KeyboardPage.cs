@@ -64,8 +64,10 @@ public sealed class KeyboardPage : UserControl
         });
 
         // Схема клавиатуры
-        var canvas = new Canvas { Width = 22.5 * U, Height = 6.25 * U };
-        foreach (var k in Layout())
+        // В macOS — раскладка клавиатуры MacBook (⌘, ⌥, ⌃), без цифрового блока
+        var mac = OperatingSystem.IsMacOS();
+        var canvas = new Canvas { Width = (mac ? 15 : 22.5) * U, Height = 6.25 * U };
+        foreach (var k in mac ? MacLayout() : Layout())
         {
             var label = new TextBlock
             {
@@ -124,7 +126,7 @@ public sealed class KeyboardPage : UserControl
             Children = { extraTitle, _extraPanel },
         };
 
-        var note = Ui.Text("KeyboardNote", 13, Palette.Dim);
+        var note = Ui.Text(mac ? "KeyboardNoteMac" : "KeyboardNote", 13, Palette.Dim);
         note.Margin = new Thickness(2, 16, 0, 0);
         note.MaxWidth = 900;
         note.HorizontalAlignment = HorizontalAlignment.Left;
@@ -354,6 +356,41 @@ public sealed class KeyboardPage : UserControl
         // Высокие клавиши цифрового блока
         keys.Add(new KeyDef("NumPadAdd", "+", 21.5, r2, 1, 2));
         keys.Add(new KeyDef("NumPadEnter", "Enter", 21.5, r4, 1, 2));
+        return keys;
+    }
+
+    private static List<KeyDef> MacLayout()
+    {
+        var keys = new List<KeyDef>();
+        void Row(double y, params (string Code, string Label, double W)[] items)
+        {
+            double x = 0;
+            foreach (var (code, label, w) in items)
+            {
+                if (code.Length > 0) keys.Add(new KeyDef(code, label, x, y, w));
+                x += w;
+            }
+        }
+        (string, string, double) K(string code, string label, double w = 1) => (code, label, w);
+
+        Row(0, K("Escape", "esc", 1.5), K("F1", "F1"), K("F2", "F2"), K("F3", "F3"), K("F4", "F4"), K("F5", "F5"), K("F6", "F6"),
+            K("F7", "F7"), K("F8", "F8"), K("F9", "F9"), K("F10", "F10"), K("F11", "F11"), K("F12", "F12"));
+        const double r1 = 1.25, r2 = 2.25, r3 = 3.25, r4 = 4.25, r5 = 5.25;
+        Row(r1, K("Backquote", "`"), K("Digit1", "1"), K("Digit2", "2"), K("Digit3", "3"), K("Digit4", "4"), K("Digit5", "5"),
+            K("Digit6", "6"), K("Digit7", "7"), K("Digit8", "8"), K("Digit9", "9"), K("Digit0", "0"), K("Minus", "-"), K("Equal", "="),
+            K("Backspace", "delete", 2));
+        Row(r2, K("Tab", "tab", 1.5), K("Q", "Q"), K("W", "W"), K("E", "E"), K("R", "R"), K("T", "T"), K("Y", "Y"), K("U", "U"),
+            K("I", "I"), K("O", "O"), K("P", "P"), K("BracketLeft", "["), K("BracketRight", "]"), K("Backslash", "\\", 1.5));
+        Row(r3, K("CapsLock", "caps", 1.75), K("A", "A"), K("S", "S"), K("D", "D"), K("F", "F"), K("G", "G"), K("H", "H"), K("J", "J"),
+            K("K", "K"), K("L", "L"), K("Semicolon", ";"), K("Quote", "'"), K("Enter", "return", 2.25));
+        Row(r4, K("ShiftLeft", "shift", 2.25), K("Z", "Z"), K("X", "X"), K("C", "C"), K("V", "V"), K("B", "B"), K("N", "N"), K("M", "M"),
+            K("Comma", ","), K("Period", "."), K("Slash", "/"), K("ShiftRight", "shift", 2.75));
+        Row(r5, ("", "", 1), K("ControlLeft", "⌃ control", 1.25), K("AltLeft", "⌥ option", 1.25), K("MetaLeft", "⌘", 1.5),
+            K("Space", "", 5), K("MetaRight", "⌘", 1.5), K("AltRight", "⌥", 1.25), K("ArrowLeft", "←"));
+        // Стрелки вверх/вниз — половинной высоты, как на MacBook
+        keys.Add(new KeyDef("ArrowUp", "↑", 13, r5, 1, 0.5));
+        keys.Add(new KeyDef("ArrowDown", "↓", 13, r5 + 0.5, 1, 0.5));
+        keys.Add(new KeyDef("ArrowRight", "→", 14, r5));
         return keys;
     }
 }

@@ -124,6 +124,9 @@ public sealed class StressPage : UserControl
     // Тест блока питания
     private readonly Dictionary<string, RailStat> _rails = [];
     private float? _maxTotalPower;
+    // Mac: мощность всего компьютера и от адаптера по SMC; разряд батареи при подключённом адаптере
+    private float? _maxSystemPower, _maxAdapterPower;
+    private int _drainOnAc;
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
 
@@ -266,8 +269,8 @@ public sealed class StressPage : UserControl
             tb.Text = string.Format(Loc.T("StressOverheatFmt"), CpuTempLimit, GpuTempLimit);
     }
 
-    /// <summary>Нагрузка на видеокарту (Direct3D 11) пока есть только в Windows.</summary>
-    private static bool ModeAvailable(Mode m) => OperatingSystem.IsWindows() || m is Mode.Cpu or Mode.Ram;
+    /// <summary>Нагрузка на видеокарту: Direct3D 11 (Windows) или Metal (macOS); в Linux пока нет.</summary>
+    private static bool ModeAvailable(Mode m) => Services.Platform.Caps.GpuCompute || m is Mode.Cpu or Mode.Ram;
 
     private Mode SelectedMode => _modeButtons.FirstOrDefault(b => b.IsChecked == true)?.Tag is Mode m ? m : Mode.Cpu;
 
@@ -296,6 +299,8 @@ public sealed class StressPage : UserControl
         _maxCpuTemp = _maxCpuPower = _maxGpuTemp = _maxGpuPower = null;
         _rails.Clear();
         _maxTotalPower = null;
+        _maxSystemPower = _maxAdapterPower = null;
+        _drainOnAc = 0;
         _clocks.Clear();
         _clock.Reset();
         foreach (var s in new[] { _sCpuTemp, _sCpuPower, _sCpuClock, _sGpuTemp, _sGpuPower, _sGpuClock }) s.Clear();
@@ -430,6 +435,10 @@ public sealed class StressPage : UserControl
                     _clocks.Add((_clock.Elapsed.TotalSeconds, snap.CpuClock, snap.GpuClock));
                     foreach (var (key, v) in Rails(snap)) if (v is float f) RailFor(key).Add(f);
                     if (snap.CpuPower != null || snap.GpuPower != null) Max(ref _maxTotalPower, (snap.CpuPower ?? 0) + (snap.GpuPower ?? 0));
+                    Max(ref _maxSystemPower, snap.SystemW);
+                    Max(ref _maxAdapterPower, snap.AdapterW);
+                    // Адаптер подключён, а батарея всё равно разряжается — его мощности не хватает
+                    if (snap.AdapterW is > 1 && snap.BatteryRateW is > 2) _drainOnAc++;
 
                     if (_overheat.IsChecked == true &&
                         (snap.CpuTemp >= CpuTempLimit || snap.GpuTemp >= GpuTempLimit) && _cts is { } cts)
@@ -574,8 +583,22 @@ public sealed class StressPage : UserControl
                 $"{idle}{r.Min.ToString("0.00", c)}–{r.Max.ToString("0.00", c)} {Loc.T("UnitV")} ({lo.ToString("+0.0;−0.0", c)} %)",
                 outOfSpec ? Palette.BadColor : droop > 3 ? Palette.WarnColor : Palette.GoodColor));
         }
-        if (_mode == Mode.Psu && psuRows.Count == 0) psuRows.Add((Loc.T("StressRails"), Loc.T("StressNoRails"), null));
-        if (_maxTotalPower is float tp && _mode is Mode.Psu or Mode.System)
+        if (OperatingSystem.IsMacOS() && _mode is Mode.Psu or Mode.System)
+        {
+            // У Mac нет линий БП: показываем мощность чипа, всего компьютера и от адаптера
+            if (_maxTotalPower is float soc) psuRows.Add((Loc.T("StressMacChipPower"), $"{soc:0} {Loc.T("UnitW")}", null));
+            if (_maxSystemPower is float sp) psuRows.Add((Loc.T("StressMacSystemPower"), $"{sp:0} {Loc.T("UnitW")}", null));
+            if (_maxAdapterPower is float ap) psuRows.Add((Loc.T("StressMacAdapterPower"), $"{ap:0} {Loc.T("UnitW")}", null));
+            if (_drainOnAc >= 5)
+            {
+                findings.Add((Loc.T("StressFindMacAdapterWeak"), 1));
+                psuRows.Add((Loc.T("StressMacAdapter"), Loc.T("StressMacAdapterWeak"), Palette.WarnColor));
+            }
+            else if (_maxAdapterPower != null)
+                psuRows.Add((Loc.T("StressMacAdapter"), Loc.T("StressMacAdapterOk"), Palette.GoodColor));
+        }
+        else if (_mode == Mode.Psu && psuRows.Count == 0) psuRows.Add((Loc.T("StressRails"), Loc.T("StressNoRails"), null));
+        if (_maxTotalPower is float tp && _mode is Mode.Psu or Mode.System && !OperatingSystem.IsMacOS())
         {
             var sys = tp + 60; // остальное: плата, память, накопители, вентиляторы
             var rec = Math.Ceiling(sys / 0.8 / 50) * 50;

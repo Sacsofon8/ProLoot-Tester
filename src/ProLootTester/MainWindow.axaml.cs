@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using ProLootTester.Localization;
 using ProLootTester.Pages;
+using ProLootTester.Services;
 using ProLootTester.UI;
 
 namespace ProLootTester;
@@ -30,10 +31,9 @@ public partial class MainWindow : Window
             new("NavStorage", Glyphs.Storage, () => new StoragePage()),
             new("NavDisplay", Glyphs.Display, () => new DisplayPage()),
             new("NavKeyboard", Glyphs.Keyboard, () => new KeyboardPage()),
-            new("NavAudio", Glyphs.Audio, () => OperatingSystem.IsWindows()
+            new("NavAudio", Glyphs.Audio, () => AudioEngine.Supported
                 ? new AudioPage() : new PlaceholderPage("NavAudio", Glyphs.Audio, "OnlyWindowsText", "OnlyWindowsTitle")),
-            new("NavCameras", Glyphs.Camera, () => !OperatingSystem.IsMacOS()
-                ? new CameraPage() : new PlaceholderPage("NavCameras", Glyphs.Camera, "OnlyWindowsText", "OnlyWindowsTitle")),
+            new("NavCameras", Glyphs.Camera, () => OperatingSystem.IsMacOS() ? new MacCameraPage() : new CameraPage()),
             new("NavPerformance", "\uEC4A", () => new PerformancePage()),
             new("NavStress", Glyphs.Stress, () => new StressPage()),
             new("NavBattery", Glyphs.Battery, () => new BatteryPage()),
