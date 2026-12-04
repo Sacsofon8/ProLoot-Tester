@@ -251,14 +251,16 @@ html.sx-js body:not(.sx-search-open) .site-search-bar{display:none!important}
  table.sx-cards{min-width:0!important;background:transparent!important}
  table.sx-cards thead{display:none}
  table.sx-cards tr{border:1px solid #362b43;border-radius:14px;padding:10px 14px;margin:0 0 10px;background:#1b1524}
- table.sx-cards td{display:flex!important;justify-content:space-between;gap:14px;padding:6px 0!important;border:0!important;text-align:right}
- table.sx-cards td::before{content:attr(data-label);color:#a99bbb;font-size:13px;text-align:left;flex-shrink:0;max-width:48%}
+ table.sx-cards td{display:block!important;padding:6px 0!important;border:0!important;text-align:right;overflow:hidden}
+ table.sx-cards td::before{content:attr(data-label);float:left;color:#a99bbb;font-size:13px;text-align:left;max-width:48%;margin-right:12px;font-weight:400}
  table.sx-cards td[data-label=""]::before,table.sx-cards td:not([data-label])::before{content:none}
- table.sx-cards td:first-child{justify-content:flex-start;text-align:left}
- table.sx-cards td small{display:block}
+ table.sx-cards td small{display:inline!important;margin:0 0 0 6px!important}
  .testing-table-scroll:has(table.sx-cards){overflow:visible;border:0;border-radius:0}
- table.testing-table.sx-cards td:nth-child(2){flex-direction:column;align-items:flex-start;text-align:left}
+ table.testing-table.sx-cards td.testing-place{font-size:13px;color:#a99bbb;text-align:left}
+ table.testing-table.sx-cards td.testing-place::before{content:"Место ";float:none;margin:0}
+ table.testing-table.sx-cards td:nth-child(2){text-align:left;padding-bottom:10px!important;border-bottom:1px solid #2e2539!important;margin-bottom:4px}
  table.testing-table.sx-cards td:nth-child(2)::before{content:none}
+ table.testing-table.sx-cards td:nth-child(2) small{display:block!important;margin:4px 0 0!important}
 
  /* Страница результата */
  .bench-cards{grid-template-columns:1fr 1fr!important;gap:10px}
