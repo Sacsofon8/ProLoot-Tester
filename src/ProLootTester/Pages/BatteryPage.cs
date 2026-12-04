@@ -108,9 +108,16 @@ public sealed class BatteryPage : UserControl
         tiles.Children.Add(Widgets.Tile("Cycles", _cycles, _cyclesSub));
         tiles.Children.Add(Widgets.Tile("Charge", _charge, _chargeSub));
 
-        _report = Ui.MakeButton("BatWindowsReport", "", "ghost");
+        _report = Ui.MakeButton(OperatingSystem.IsMacOS() ? "BatMacSettings" : "BatWindowsReport", "", "ghost");
+        _report.IsVisible = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
         _report.Click += async (_, _) =>
         {
+            if (OperatingSystem.IsMacOS())
+            {
+                // Настройки батареи macOS: состояние, максимальная ёмкость, история заряда
+                SensorService.OpenUrl("x-apple.systempreferences:com.apple.Battery-Settings.extension");
+                return;
+            }
             _report.IsEnabled = false;
             var path = await BatteryService.OpenWindowsReportAsync();
             _report.IsEnabled = true;
@@ -268,7 +275,7 @@ public sealed class BatteryPage : UserControl
             rows.Add((Loc.T("Wear"), $"{100 - hp:0} %", hp >= 80 ? Palette.GoodColor : hp >= 60 ? Palette.WarnColor : Palette.BadColor));
         if (s.RemainingMWh is double rm) rows.Add((Loc.T("BatRemaining"), $"{rm.ToString("N0", c)} {Loc.T("UnitMWh")}", null));
         if (s.VoltageV is double v) rows.Add((Loc.T("BatVoltage"), $"{v:0.00} {Loc.T("UnitV")}", null));
-        if (s.WindowsEstimateMin is int est && s.OnAc == false) rows.Add((Loc.T("BatWindowsEstimate"), Widgets.Minutes(est), null));
+        if (s.WindowsEstimateMin is int est && s.OnAc == false) rows.Add((Loc.T(OperatingSystem.IsMacOS() ? "BatMacEstimate" : "BatWindowsEstimate"), Widgets.Minutes(est), null));
         Widgets.Rows(_info, rows);
 
         if (_cts == null)

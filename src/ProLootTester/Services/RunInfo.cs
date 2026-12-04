@@ -46,6 +46,14 @@ public static class RunInfo
             if (a == null || b == null || b.Value.Total <= a.Value.Total) return null;
             return Math.Round(Math.Clamp(100.0 * (1 - (b.Value.Idle - a.Value.Idle) / (double)(b.Value.Total - a.Value.Total)), 0, 100), 1);
         }
+        if (OperatingSystem.IsMacOS())
+        {
+            var a = Platform.Mac.MacSensors.CpuTicks();
+            Thread.Sleep(interval);
+            var b = Platform.Mac.MacSensors.CpuTicks();
+            if (a == null || b == null || b.Value.Total <= a.Value.Total) return null;
+            return Math.Round(Math.Clamp(100.0 * (b.Value.Busy - a.Value.Busy) / (b.Value.Total - a.Value.Total), 0, 100), 1);
+        }
         if (!OperatingSystem.IsWindows()) return null;
         try
         {
@@ -95,7 +103,22 @@ public static class RunInfo
     /// <summary>Название активной схемы электропитания («Сбалансированная», «Высокая производительность»…).</summary>
     public static string? PowerPlan() => OperatingSystem.IsWindows()
         ? Str(First("SELECT ElementName FROM Win32_PowerPlan WHERE IsActive = TRUE", @"root\cimv2\power"), "ElementName")
+        : OperatingSystem.IsMacOS() ? MacPowerMode()
         : Platform.Posix.Read("/sys/firmware/acpi/platform_profile");
+
+    /// <summary>
+    /// Режим энергопотребления macOS для текущего источника питания (pmset -g):
+    /// powermode 0 — автоматически, 1 — энергосбережение, 2 — высокая мощность; у старых систем — lowpowermode.
+    /// </summary>
+    private static string? MacPowerMode()
+    {
+        var o = Platform.Posix.Run("pmset", "-g");
+        if (o == null) return null;
+        int? Val(string key) => System.Text.RegularExpressions.Regex.Match(o, @"^\s*" + key + @"\s+(\d+)", System.Text.RegularExpressions.RegexOptions.Multiline)
+            is { Success: true } m ? int.Parse(m.Groups[1].Value) : null;
+        var mode = Val("powermode") ?? (Val("lowpowermode") == 1 ? 1 : null) ?? 0;
+        return mode switch { 1 => "Low Power", 2 => "High Power", _ => "Automatic" };
+    }
 
     /// <summary>Включена ли безопасность на основе виртуализации (снижает производительность в части задач).</summary>
     public static bool? VbsEnabled()

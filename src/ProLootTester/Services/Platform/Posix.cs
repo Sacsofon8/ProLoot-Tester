@@ -361,7 +361,11 @@ public static class Posix
         var o = Run("ioreg", "-rn AppleSmartBattery");
         var ac = AcOnline();
         if (o == null || !o.Contains("DesignCapacity")) return new BatteryState(false, null, null, null, null, null, null, null, null, null, null, ac, null);
-        long? V(string key) => Regex.Match(o, "\"" + key + "\" = (-?\\d+)") is { Success: true } m ? long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+        // ioreg печатает отрицательный ток как беззнаковое 64-битное число (18446744073709550…)
+        long? V(string key) => Regex.Match(o, "\"" + key + "\" = (-?\\d+)") is { Success: true } m
+            ? (ulong.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var u) ? unchecked((long)u)
+               : long.TryParse(m.Groups[1].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var l) ? l : null)
+            : null;
         var volt = (V("Voltage") ?? 11000) / 1000.0;
         double? MWh(long? mah) => mah is long x ? x * volt : null;
         var amps = V("InstantAmperage") ?? V("Amperage");
@@ -459,7 +463,14 @@ public static class Posix
                 : new JsonObject { ["total_gb"] = mem is double m ? (long)Math.Round(m) : null, ["type"] = null, ["speed_mts"] = null, ["modules"] = new JsonArray() },
             ["gpus"] = gpus,
             ["storage"] = storage,
-            ["displays"] = new JsonArray(),
+            ["displays"] = IsMac
+                ? new JsonArray(Mac.MacInfo.Displays().Select(d => (JsonNode)new JsonObject
+                {
+                    ["name"] = d.Name,
+                    ["resolution"] = d.Resolution,
+                    ["internal"] = d.Internal,
+                }).ToArray())
+                : new JsonArray(),
             ["battery"] = bat.Present ? new JsonObject
             {
                 ["design_mwh"] = bat.DesignMWh is double dmw ? (long)dmw : null,

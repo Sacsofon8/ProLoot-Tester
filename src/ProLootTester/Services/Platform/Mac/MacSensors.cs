@@ -160,6 +160,26 @@ public static unsafe class MacSensors
 
     private static (ulong Busy, ulong Total)? _lastCpu;
 
+    /// <summary>Счётчики процессора (занято, всего) с момента загрузки.</summary>
+    public static (ulong Busy, ulong Total)? CpuTicks()
+    {
+        var info = stackalloc int[4];
+        uint count = 4;
+        if (host_statistics(mach_host_self(), 3, info, &count) != 0) return null;
+        ulong busy = (ulong)(uint)info[0] + (uint)info[1] + (uint)info[3];
+        return (busy, busy + (uint)info[2]);
+    }
+
+    /// <summary>Память, которую можно занять без давления: свободная + неактивная + очищаемая + упреждающая.</summary>
+    public static long? AvailableBytes()
+    {
+        var info = stackalloc int[48];
+        uint count = 38;
+        if (host_statistics64(mach_host_self(), 4, info, &count) != 0) return null;
+        long pages = (long)(uint)info[0] + (uint)info[2] + (uint)info[22] + (uint)info[23];
+        return pages * Environment.SystemPageSize;
+    }
+
     private static float? CpuLoad()
     {
         var info = stackalloc int[4];

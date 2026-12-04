@@ -1,7 +1,13 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="ProLootTester.App"
+             Name="ProLoot Tester"
              RequestedThemeVariant="Dark">
+
+  <!-- macOS: своё меню программы вместо стандартного «About Avalonia» -->
+  <NativeMenu.Menu>
+    <NativeMenu />
+  </NativeMenu.Menu>
 
   <!-- Палитра pro-loot.store -->
   <Application.Resources>

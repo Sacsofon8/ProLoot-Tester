@@ -153,9 +153,13 @@ public sealed class MemoryStress
             var m = System.Text.RegularExpressions.Regex.Match(Platform.Posix.Read("/proc/meminfo") ?? "", @"MemAvailable:\s*(\d+)\s*kB");
             if (m.Success) avail = long.Parse(m.Groups[1].Value) * 1024;
         }
+        else if (OperatingSystem.IsMacOS() && Platform.Mac.MacSensors.AvailableBytes() is long macAvail)
+        {
+            avail = macAvail;
+        }
         else if (Platform.Posix.MemoryTotalGb() is double total)
         {
-            avail = (long)(total * 0.5 * 1073741824); // macOS: половина памяти — сжатие и подкачка не дают оценить точнее
+            avail = (long)(total * 0.5 * 1073741824);
         }
         var bytes = (long)((avail - (1536L << 20)) * share);
         return Math.Max(256L << 20, bytes);
