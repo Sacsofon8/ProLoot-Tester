@@ -116,7 +116,7 @@ public static class RunInfo
         if (o == null) return null;
         int? Val(string key) => System.Text.RegularExpressions.Regex.Match(o, @"^\s*" + key + @"\s+(\d+)", System.Text.RegularExpressions.RegexOptions.Multiline)
             is { Success: true } m ? int.Parse(m.Groups[1].Value) : null;
-        var mode = Val("powermode") ?? (Val("lowpowermode") == 1 ? 1 : null) ?? 0;
+        var mode = Val("powermode") ?? (Val("lowpowermode") == 1 ? 1 : (int?)null) ?? 0;
         return mode switch { 1 => "Low Power", 2 => "High Power", _ => "Automatic" };
     }
 
