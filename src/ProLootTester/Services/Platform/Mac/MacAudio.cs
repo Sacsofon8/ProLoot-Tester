@@ -92,7 +92,7 @@ public unsafe class MacAudio : IDisposable
 
     private GCHandle _self;
     private IntPtr _out, _in;
-    private volatile ToneKind? _tone;
+    private ToneKind? _tone;
     private float[]? _playback;
     private int _playPos;
     private long _phaseFrames;
