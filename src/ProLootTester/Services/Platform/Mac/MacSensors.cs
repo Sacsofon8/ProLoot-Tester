@@ -55,6 +55,8 @@ public static unsafe class MacSensors
         var cpu = new List<SensorReading>();
         var pTemps = smc?.Values("Tp") ?? [];
         var eTemps = smc?.Values("Te") ?? [];
+        // Intel Mac: TC* — процессор
+        if (pTemps.Count + eTemps.Count == 0 && !MacInfo.AppleSilicon && smc != null) pTemps = smc.Values("TC");
         if (pTemps.Count + eTemps.Count == 0)
         {
             pTemps = hid.Where(h => h.Name.StartsWith("pACC", StringComparison.Ordinal)).Select(h => h.Value).ToList();
@@ -84,7 +86,7 @@ public static unsafe class MacSensors
 
         // ---------- Видеокарта ----------
         var gpu = new List<SensorReading>();
-        var gTemps = smc?.Values("Tg") ?? [];
+        var gTemps = smc?.Values(MacInfo.AppleSilicon ? "Tg" : "TG") ?? [];
         if (gTemps.Count == 0) gTemps = hid.Where(h => h.Name.StartsWith("GPU", StringComparison.Ordinal)).Select(h => h.Value).ToList();
         if (gTemps.Count > 0)
         {

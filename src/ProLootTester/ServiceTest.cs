@@ -14,7 +14,7 @@ internal static class ServiceTest
     private static void Step(string name, Func<string> action)
     {
         var sw = Stopwatch.StartNew();
-        try { Console.WriteLine($"SVC {name}: OK ({sw.Elapsed.TotalSeconds:0.0} s) {action()}"); }
+        try { var r = action(); Console.WriteLine($"SVC {name}: OK ({sw.Elapsed.TotalSeconds:0.0} s) {r}"); }
         catch (Exception ex) { Console.WriteLine($"SVC {name}: FAIL {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}"); }
     }
 

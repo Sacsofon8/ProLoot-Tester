@@ -149,18 +149,21 @@ jobs:
           iconutil -c icns icon.iconset -o "$app/Contents/Resources/proloot.icns"
           chmod +x "$app/Contents/MacOS/ProLootTester"
           codesign --force --deep -s - "$app"
-          echo "----- диагностика запуска -----"
-          file "$app/Contents/MacOS/ProLootTester"; ls -la "$app/Contents/MacOS" | head -5
-          PROLOOT_SERVICETEST=1 ./out/mac/ProLootTester > direct.log 2>&1; echo "direct rc=$?"; head -c 3000 direct.log
-          COREHOST_TRACE=1 COREHOST_TRACE_VERBOSITY=2 PROLOOT_SERVICETEST=1 "$app/Contents/MacOS/ProLootTester" > trace.log 2>&1; echo "bundle rc=$?"; tail -c 3000 trace.log
-          echo "----- self-test (.app) -----"
+          bin="$app/Contents/MacOS/ProLootTester"
+          run_limited() { # $1 — секунд, затем команда; без perl: его exec в раннере не запускал программу
+            local limit=$1; shift
+            "$@" & local pid=$!
+            for i in $(seq "$limit"); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+            kill $pid 2>/dev/null; wait $pid; echo "exit code: $?"
+          }
+          echo "----- self-test (.app, все разделы) -----"
           rm -f "$HOME/Library/Application Support/ProLootTester/crash.log"
           set +e
-          PROLOOT_SELFTEST=1 perl -e 'alarm shift; exec @ARGV' 150 "$app/Contents/MacOS/ProLootTester" > selftest.log 2>&1; echo "exit code: $?"
-          head -c 6000 selftest.log || true
+          PROLOOT_SELFTEST=1 run_limited 150 "$bin" > selftest.log 2>&1; tail -n 1 selftest.log
+          grep -E "SELFTEST|Exception|Unhandled" selftest.log | head -60
           echo "----- crash.log -----"; cat "$HOME/Library/Application Support/ProLootTester/crash.log" 2>/dev/null || echo "(нет)"
           echo "----- службы (без окна) -----"
-          PROLOOT_SERVICETEST=1 perl -e 'alarm shift; exec @ARGV' 400 "$app/Contents/MacOS/ProLootTester" 2>&1 | cut -c1-3000 | head -150; echo "exit code: $?"
+          PROLOOT_SERVICETEST=1 run_limited 400 "$bin" 2>&1 | cut -c1-3000 | head -150
           ls -1t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i proloot | head -3 | while read f; do echo "== $f"; head -c 4000 ~/Library/Logs/DiagnosticReports/"$f"; done || true
           set -e
           arch=${{ matrix.rid }}; arch=${arch#osx-}

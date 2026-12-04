@@ -55,7 +55,10 @@ public static class MacInfo
     // ---------- Чип ----------
 
     /// <summary>«Apple M3 Pro».</summary>
-    public static string ChipName => Str(First("SPHardwareDataType"), "chip_type") ?? Sysctl("machdep.cpu.brand_string") ?? "Apple";
+    public static string ChipName => Known(Str(First("SPHardwareDataType"), "chip_type")) ?? Known(Sysctl("machdep.cpu.brand_string")) ?? "Apple";
+
+    /// <summary>В виртуальной машине system_profiler отвечает «Unknown».</summary>
+    private static string? Known(string? s) => s == null || s.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ? null : s;
 
     public static int PerformanceCores => SysctlInt("hw.perflevel0.physicalcpu");
     public static int EfficiencyCores => SysctlInt("hw.perflevel1.physicalcpu");
@@ -87,9 +90,9 @@ public static class MacInfo
     // ---------- Память ----------
 
     /// <summary>Тип памяти: «LPDDR5».</summary>
-    public static string? MemoryType => Str(First("SPMemoryDataType"), "dimm_type");
+    public static string? MemoryType => Known(Str(First("SPMemoryDataType"), "dimm_type"));
 
-    public static string? MemoryVendor => Str(First("SPMemoryDataType"), "dimm_manufacturer");
+    public static string? MemoryVendor => Known(Str(First("SPMemoryDataType"), "dimm_manufacturer"));
 
     /// <summary>
     /// Скорость памяти Apple Silicon (MT/s) по чипу: macOS её не сообщает, но для каждого чипа она одна.
