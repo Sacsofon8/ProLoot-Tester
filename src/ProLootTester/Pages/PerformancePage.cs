@@ -5,7 +5,6 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using LibreHardwareMonitor.Hardware;
 using ProLootTester.Localization;
 using ProLootTester.Services;
 using ProLootTester.UI;

@@ -3,7 +3,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using LibreHardwareMonitor.Hardware;
 using ProLootTester.Localization;
 using ProLootTester.Pages;
 

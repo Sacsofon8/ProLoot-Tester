@@ -1,4 +1,3 @@
-using LibreHardwareMonitor.Hardware;
 using ProLootTester.Localization;
 
 namespace ProLootTester.Services;

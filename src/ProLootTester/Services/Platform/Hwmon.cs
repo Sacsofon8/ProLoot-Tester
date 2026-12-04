@@ -1,5 +1,4 @@
 using System.Globalization;
-using LibreHardwareMonitor.Hardware;
 
 namespace ProLootTester.Services.Platform;
 
