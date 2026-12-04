@@ -35,7 +35,7 @@ public partial class MainWindow : Window
             new("NavPerformance", "\uEC4A", () => new PerformancePage()),
             new("NavStress", Glyphs.Stress, () => new StressPage()),
             new("NavBattery", Glyphs.Battery, () => new BatteryPage()),
-            new("NavReport", Glyphs.Report, () => new PlaceholderPage("NavReport", Glyphs.Report)),
+            new("NavReport", Glyphs.Report, () => new ReportPage()),
         ];
 
         RadioButton? first = null;

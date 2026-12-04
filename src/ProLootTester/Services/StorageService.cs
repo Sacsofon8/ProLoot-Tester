@@ -17,6 +17,8 @@ public sealed class DiskHealth
     public double Size;
     public Health WindowsHealth = Health.None;
     public List<string> Volumes = [];
+    /// <summary>Шина: PCIe у NVMe, SATA у SATA-дисков.</summary>
+    public BusLink? Link;
 
     // Счётчики надёжности Windows (нужны права администратора)
     public double? Temperature, TemperatureMax, Wear, PowerOnHours;
@@ -102,6 +104,10 @@ public static class StorageService
             var disk = disks.FirstOrDefault(x => x.DeviceId == Str(p, "DiskNumber"));
             disk?.Volumes.Add($"{letter}:");
         }
+
+        // Версия шины (PCIe / SATA)
+        foreach (var disk in disks)
+            if (LinkInfo.DiskNumber(disk.DeviceId) is int num) disk.Link = LinkInfo.ForDisk(num, disk.Bus);
 
         // Счётчики надёжности (без прав администратора обычно пусто)
         foreach (var r in Query("SELECT * FROM MSFT_StorageReliabilityCounter"))

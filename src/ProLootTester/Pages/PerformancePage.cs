@@ -22,6 +22,9 @@ public static class PerfResults
     public static GpuResult? Gpu;
     public static string? GpuError;
     public static VramTestResult? Vram;
+    /// <summary>Скорость шины видеокарты, замеренная под нагрузкой.</summary>
+    public static BusLink? GpuLink;
+    public static BusLink? DiskLink;
     public static float? MaxGpuTemp, MaxGpuPower, MaxGpuClock;
     public static DiskRun? Disk;
     public static string? DiskError;
@@ -244,6 +247,8 @@ public sealed class PerformancePage : UserControl
         PerfResults.Gpu = null;
         PerfResults.GpuError = null;
         PerfResults.Vram = null;
+        PerfResults.GpuLink = null;
+        PerfResults.DiskLink = null;
         PerfResults.Disk = null;
         PerfResults.DiskError = null;
         PerfResults.RunId = null;
@@ -309,11 +314,21 @@ public sealed class PerformancePage : UserControl
             {
                 try
                 {
-                    PerfResults.Gpu = await Task.Run(() => GpuBenchmark.Run(id => Dispatcher.UIThread.Post(() =>
+                    // Под нагрузкой видеокарта выходит из энергосбережения — тогда видна реальная скорость шины
+                    List<(string Name, BusLink Link)>? links = null;
+                    PerfResults.Gpu = await Task.Run(() => GpuBenchmark.Run(id =>
+                    {
+                        if (id == "mandelbrot")
+                            _ = Task.Run(async () => { await Task.Delay(1000); links = LinkInfo.AllGpus(); });
+                        Dispatcher.UIThread.Post(() =>
                     {
                         Stage($"{Loc.T("SecGpuPerf")} · {Loc.T("Gpu_" + id)}");
                         _progress.Value++;
-                    }), ct), ct);
+                    });
+                    }, ct), ct);
+                    if (links != null && PerfResults.Gpu is { } gr)
+                        PerfResults.GpuLink = links.FirstOrDefault(l => string.Equals(l.Name, gr.Adapter.Name, StringComparison.OrdinalIgnoreCase)).Link
+                                              ?? links.OrderByDescending(l => l.Link.CurGen).Select(l => l.Link).FirstOrDefault();
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { PerfResults.GpuError = ex.Message; }
@@ -341,7 +356,9 @@ public sealed class PerformancePage : UserControl
                         ct), ct);
                     var disks = await Task.Run(StorageService.Collect, ct);
                     var letter = root.TrimEnd('\\');
-                    var model = disks.FirstOrDefault(x => x.Volumes.Contains(letter, StringComparer.OrdinalIgnoreCase))?.Name;
+                    var sysDisk = disks.FirstOrDefault(x => x.Volumes.Contains(letter, StringComparer.OrdinalIgnoreCase));
+                    var model = sysDisk?.Name;
+                    PerfResults.DiskLink = sysDisk?.Link;
                     PerfResults.Disk = new DiskRun(model, (int)(size >> 20), collected);
                     DiskRunStore.Last = PerfResults.Disk;
                 }
@@ -494,7 +511,8 @@ public sealed class PerformancePage : UserControl
         _tileGpu.Text = g != null ? g.Score.ToString("N0", c) : "—";
         _tileGpuSub.Text = Loc.T("PointsUnit");
         _gpuAdapter.Text = g != null
-            ? $"{g.Adapter.Name} · {(g.Adapter.DedicatedBytes >> 20).ToString("N0", c)} {Loc.T("UnitMB")}"
+            ? $"{g.Adapter.Name} · {(g.Adapter.DedicatedBytes >> 20).ToString("N0", c)} {Loc.T("UnitMB")}" +
+              (PerfResults.GpuLink is { } gl ? $" · {gl.Text(Loc.T("LinkSupports"))} {Loc.T("LinkUnderLoad")}" : "")
             : PerfResults.GpuError != null ? $"{Loc.T("GpuError")}: {PerfResults.GpuError}" : Loc.T("GpuNotRun");
         _gpuTable.Children.Clear();
         _gpuTable.RowDefinitions.Clear();
@@ -528,7 +546,8 @@ public sealed class PerformancePage : UserControl
         _tileDisk.Text = seq != null ? seq.MBps.ToString("N0", c) : "—";
         _tileDiskSub.Text = $"{Loc.T("UnitMBsLong")} · SEQ1M Q8T1";
         _diskModel.Text = disk != null
-            ? $"{SystemDrive.TrimEnd('\\')} · {disk.DiskModel ?? Loc.T("Unknown")} · {disk.FileSizeMiB} MiB"
+            ? $"{SystemDrive.TrimEnd('\\')} · {disk.DiskModel ?? Loc.T("Unknown")} · {disk.FileSizeMiB} MiB" +
+              (PerfResults.DiskLink is { } dl ? $" · {dl.Text(Loc.T("LinkSupports"))}" : "")
             : PerfResults.DiskError != null ? $"{Loc.T("BenchError")}: {PerfResults.DiskError}" : Loc.T("DiskNotRun");
         _diskTable.Children.Clear();
         _diskTable.RowDefinitions.Clear();
@@ -656,7 +675,8 @@ public sealed class PerformancePage : UserControl
                         PerfResults.MaxCpuTemp, PerfResults.MaxCpuPower, PerfResults.MaxCpuClock, PerfResults.Memory,
                         PerfResults.Gpu, PerfResults.Vram, PerfResults.MaxGpuTemp, PerfResults.MaxGpuPower, PerfResults.MaxGpuClock,
                         PerfResults.Disk ?? DiskRunStore.Last, PerfResults.IdleCpuLoad, PerfResults.PowerSource, PerfResults.PowerPlan,
-                        PerfResults.SensorsAvailable);
+                        PerfResults.SensorsAvailable,
+                        PerfResults.GpuLink);
                     return RatingService.BuildPayload(data, disks, checks, lang);
                 });
 

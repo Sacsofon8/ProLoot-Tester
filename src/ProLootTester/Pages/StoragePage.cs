@@ -148,6 +148,8 @@ public sealed class StoragePage : UserControl
             s.Add("Reasons", () => string.Join("; ", reasons.Select(Loc.T)));
 
         s.Add("Type", () => $"{(d.IsSsd ? Loc.T("DiskSsd") : d.MediaType == 3 ? Loc.T("DiskHdd") : Loc.T("Unknown"))}{(d.Bus.Length > 0 ? " · " + d.Bus : "")}");
+        if (d.Link is { } link)
+            s.Add("Interface", () => link.Text(Loc.T("LinkSupports")) + (link.Degraded ? " · " + Loc.T("LinkSlower") : ""), link.Degraded ? Health.Warn : Health.None);
         if (d.Size > 0) s.Add("Capacity", () => Fmt.DiskSize(d.Size));
         if (d.Volumes.Count > 0) s.Add("Volumes", () => string.Join(", ", d.Volumes));
         s.AddText("SerialNumber", d.Serial);

@@ -13,17 +13,80 @@ using ProLootTester.UI;
 namespace ProLootTester.Pages;
 
 /// <summary>Итог последнего стресс-теста (для отчёта).</summary>
-public sealed record StressSummary(string Mode, double Seconds, bool Stable, List<string> Findings);
+public sealed record StressSummary(string Mode, string ModeTitle, DateTimeOffset FinishedAt, double Seconds, bool Stable,
+    string Verdict, List<string> Findings, List<(string Label, string Value)> Rows);
+
+/// <summary>Отметка «идёт стресс-тест»: если компьютер выключился посреди теста, при следующем запуске это будет видно.</summary>
+public static class StressCrashMarker
+{
+    private static string File => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ProLootTester", "stress-running.txt");
+
+    public static void Set(string modeTitle)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(File)!);
+            System.IO.File.WriteAllText(File, $"{DateTimeOffset.Now:O}\n{modeTitle}");
+        }
+        catch { /* ignore */ }
+    }
+
+    public static void Clear()
+    {
+        try { System.IO.File.Delete(File); } catch { /* ignore */ }
+    }
+
+    /// <summary>Незавершённый тест с прошлого запуска (и сброс отметки).</summary>
+    public static (DateTimeOffset At, string Mode)? TakeLeftover()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(File)) return null;
+            var lines = System.IO.File.ReadAllLines(File);
+            Clear();
+            if (lines.Length < 2 || !DateTimeOffset.TryParse(lines[0], out var at)) return null;
+            return (at, lines[1]);
+        }
+        catch { return null; }
+    }
+}
+
+/// <summary>Статистика одной линии блока питания.</summary>
+public sealed class RailStat(string name, double nominal)
+{
+    public string Name { get; } = name;
+    public double Nominal { get; } = nominal;
+    public readonly List<double> Idle = [];
+    public double Min = double.MaxValue, Max = double.MinValue, Sum;
+    public int Count;
+
+    public void Add(double v)
+    {
+        Min = Math.Min(Min, v);
+        Max = Math.Max(Max, v);
+        Sum += v;
+        Count++;
+    }
+
+    public double? IdleAvg => Idle.Count > 0 ? Idle.Average() : null;
+}
 
 public static class StressResults
 {
     public static StressSummary? Last;
+
+    /// <summary>Стресс-тест прошлого запуска, который не завершился (компьютер выключился или перезагрузился).</summary>
+    public static readonly (DateTimeOffset At, string Mode)? Interrupted = StressCrashMarker.TakeLeftover();
+
+    public static string? InterruptedText => Interrupted is { } i
+        ? string.Format(Loc.T("StressCrashFmt"), i.Mode, i.At.LocalDateTime.ToString("g"))
+        : null;
 }
 
 /// <summary>Раздел «Стресс-тесты»: процессор, память, видеокарта, вся система.</summary>
 public sealed class StressPage : UserControl
 {
-    private enum Mode { Cpu, Ram, Gpu, System }
+    private enum Mode { Cpu, Ram, Gpu, System, Psu }
 
     private static readonly (Mode Mode, string Title, string Desc, string Glyph)[] Modes =
     [
@@ -31,6 +94,7 @@ public sealed class StressPage : UserControl
         (Mode.Ram, "StressRam", "StressRamDesc", Glyphs.Ram),
         (Mode.Gpu, "StressGpu", "StressGpuDesc", Glyphs.Gpu),
         (Mode.System, "StressSystem", "StressSystemDesc", Glyphs.Computer),
+        (Mode.Psu, "StressPsu", "StressPsuDesc", "\uE945"),
     ];
 
     private static readonly int[] DurationsMin = [5, 10, 15, 30, 60, 0];
@@ -55,6 +119,11 @@ public sealed class StressPage : UserControl
     private readonly Border _verdict = new() { CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8), HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock _verdictText = new() { FontSize = 15, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly Border _resultCard;
+    private readonly Border _crashCard = new() { CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 14), Margin = new Thickness(0, 0, 0, 16), IsVisible = false };
+
+    // Тест блока питания
+    private readonly Dictionary<string, RailStat> _rails = [];
+    private float? _maxTotalPower;
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
 
@@ -93,7 +162,7 @@ public sealed class StressPage : UserControl
         });
 
         // Выбор теста
-        var modes = new UniformGrid { Columns = 4, Margin = new Thickness(-7, 0, -7, 6) };
+        var modes = new UniformGrid { Columns = 5, Margin = new Thickness(-7, 0, -7, 6) };
         foreach (var m in Modes)
         {
             var title = Ui.Text(m.Title, 15, weight: FontWeight.SemiBold);
@@ -162,10 +231,18 @@ public sealed class StressPage : UserControl
             Content = new StackPanel
             {
                 Margin = new Thickness(36, 30, 36, 30),
-                Children = { header, modes, options, _progress, tiles, liveCard, _resultCard, note },
+                Children = { header, _crashCard, modes, options, _progress, tiles, liveCard, _resultCard, note },
             },
         };
 
+        if (StressResults.InterruptedText is { } crash)
+        {
+            _crashCard.Background = Palette.Chip(Palette.BadColor);
+            _crashCard.BorderBrush = new SolidColorBrush(Palette.BadColor, 0.5);
+            _crashCard.BorderThickness = new Thickness(1);
+            _crashCard.Child = new TextBlock { Text = crash, TextWrapping = TextWrapping.Wrap, FontSize = 14, Foreground = new SolidColorBrush(Palette.BadColor) };
+            _crashCard.IsVisible = true;
+        }
         _timer.Tick += async (_, _) => await TickAsync();
         Loc.Changed += () => { FillDuration(); Render(); RenderResult(); };
         AttachedToVisualTree += async (_, _) =>
@@ -213,6 +290,8 @@ public sealed class StressPage : UserControl
         _gpuName = null;
         _gpuDone = _gpuErrors = 0;
         _maxCpuTemp = _maxCpuPower = _maxGpuTemp = _maxGpuPower = null;
+        _rails.Clear();
+        _maxTotalPower = null;
         _clocks.Clear();
         _clock.Reset();
         foreach (var s in new[] { _sCpuTemp, _sCpuPower, _sCpuClock, _sGpuTemp, _sGpuPower, _sGpuClock }) s.Clear();
@@ -231,13 +310,28 @@ public sealed class StressPage : UserControl
                 var ram = _ram;
                 await Task.Run(() => ram.Start(MemoryStress.PlanBytes(0.85), threads, ct), ct);
             }
-            if (_mode is Mode.Cpu or Mode.System)
+            if (_mode == Mode.Psu)
+            {
+                // Напряжения линий без нагрузки — для сравнения с нагрузкой
+                _status.Text = Loc.T("StressPsuIdle") + "…";
+                for (int i = 0; i < 6 && !ct.IsCancellationRequested; i++)
+                {
+                    if (SensorService.Instance.IsOpen)
+                    {
+                        var s0 = await Task.Run(() => LiveSnapshot.From(SensorService.Instance.Read()), ct);
+                        foreach (var (key, v) in Rails(s0)) if (v is float f) RailFor(key).Idle.Add(f);
+                    }
+                    await Task.Delay(800, ct);
+                }
+            }
+            StressCrashMarker.Set(Loc.T(Modes.First(m => m.Mode == _mode).Title));
+            if (_mode is Mode.Cpu or Mode.System or Mode.Psu)
             {
                 _cpu = new CpuStress();
-                // Во «всей системе» один поток оставляем драйверу видеокарты
+                // Во «всей системе» один поток оставляем драйверу видеокарты; в тесте БП — нагружаем всё
                 _cpu.Start(_mode == Mode.System ? Math.Max(1, threads - 1) : threads, 1.0, ct);
             }
-            if (_mode is Mode.Gpu or Mode.System)
+            if (_mode is Mode.Gpu or Mode.System or Mode.Psu)
             {
                 _gpuTask = Task.Run(() => GpuBenchmark.Stress(1.0, (name, done, errors) =>
                 {
@@ -283,6 +377,7 @@ public sealed class StressPage : UserControl
             }
             _cts.Dispose();
             _cts = null;
+            StressCrashMarker.Clear();
             SetRunning(false);
             _progress.IsVisible = false;
             Render();
@@ -329,6 +424,8 @@ public sealed class StressPage : UserControl
                     Max(ref _maxGpuTemp, snap.GpuTemp);
                     Max(ref _maxGpuPower, snap.GpuPower);
                     _clocks.Add((_clock.Elapsed.TotalSeconds, snap.CpuClock, snap.GpuClock));
+                    foreach (var (key, v) in Rails(snap)) if (v is float f) RailFor(key).Add(f);
+                    if (snap.CpuPower != null || snap.GpuPower != null) Max(ref _maxTotalPower, (snap.CpuPower ?? 0) + (snap.GpuPower ?? 0));
 
                     if (_overheat.IsChecked == true &&
                         (snap.CpuTemp >= CpuTempLimit || snap.GpuTemp >= GpuTempLimit) && _cts is { } cts)
@@ -346,6 +443,20 @@ public sealed class StressPage : UserControl
         }
         catch { /* датчики не критичны */ }
         finally { _busy = false; }
+    }
+
+    private static IEnumerable<(string Key, float? V)> Rails(LiveSnapshot s)
+    {
+        yield return ("12", s.V12);
+        yield return ("5", s.V5);
+        yield return ("3.3", s.V33);
+    }
+
+    private RailStat RailFor(string key)
+    {
+        if (!_rails.TryGetValue(key, out var r))
+            _rails[key] = r = new RailStat($"+{key.Replace(".", ",")} {Loc.T("UnitV")}", key switch { "12" => 12, "5" => 5, _ => 3.3 });
+        return r;
     }
 
     private static void Max(ref float? max, float? v)
@@ -394,7 +505,7 @@ public sealed class StressPage : UserControl
         if (_ram != null)
             rows.Add((Loc.T("StressRamChecks"), string.Format(Loc.T("StressRamFmt"), (_ram.AllocatedMb / 1024.0).ToString("0.0", c), _ram.Passes.ToString("0.0", c), _ram.Errors.ToString("N0", c)),
                 _ram.Errors > 0 ? Palette.BadColor : null));
-        if (_mode is Mode.Gpu or Mode.System && (_gpuTask != null || _gpuName != null))
+        if (_mode is Mode.Gpu or Mode.System or Mode.Psu && (_gpuTask != null || _gpuName != null))
             rows.Add((_gpuName ?? Loc.T("StressGpu"), string.Format(Loc.T("StressChecksFmt"), Interlocked.Read(ref _gpuDone).ToString("N0", c), Interlocked.Read(ref _gpuErrors).ToString("N0", c)),
                 Interlocked.Read(ref _gpuErrors) > 0 ? Palette.BadColor : null));
         Widgets.Rows(_live, rows);
@@ -438,10 +549,35 @@ public sealed class StressPage : UserControl
             cpuEnd = AvgClock(x => x.Cpu, secs - 60, secs);
             gpuStart = AvgClock(x => x.Gpu, 10, 40);
             gpuEnd = AvgClock(x => x.Gpu, secs - 60, secs);
-            if (_mode is Mode.Cpu or Mode.System && cpuStart > 0 && cpuEnd < cpuStart * 0.9)
+            if (_mode is Mode.Cpu or Mode.System or Mode.Psu && cpuStart > 0 && cpuEnd < cpuStart * 0.9)
                 findings.Add((string.Format(Loc.T("StressFindThrottleCpu"), (1 - cpuEnd!.Value / cpuStart.Value) * 100), 1));
-            if (_mode is Mode.Gpu or Mode.System && gpuStart > 0 && gpuEnd < gpuStart * 0.9)
+            if (_mode is Mode.Gpu or Mode.System or Mode.Psu && gpuStart > 0 && gpuEnd < gpuStart * 0.9)
                 findings.Add((string.Format(Loc.T("StressFindThrottleGpu"), (1 - gpuEnd!.Value / gpuStart.Value) * 100), 1));
+        }
+
+        // Блок питания: напряжения линий и потребление
+        var psuRows = new List<(string, string, Color?)>();
+        foreach (var r in _rails.Values.Where(r => r.Count > 0).OrderByDescending(r => r.Nominal))
+        {
+            var lo = (r.Min - r.Nominal) / r.Nominal * 100;
+            var hi = (r.Max - r.Nominal) / r.Nominal * 100;
+            double? droop = r.IdleAvg is double ia ? (ia - r.Min) / ia * 100 : null;
+            var outOfSpec = lo < -5 || hi > 5;
+            if (outOfSpec) findings.Add((string.Format(Loc.T("StressFindRailOut"), r.Name, r.Min.ToString("0.00", c), r.Max.ToString("0.00", c)), 2));
+            else if (droop > 3) findings.Add((string.Format(Loc.T("StressFindRailDroop"), r.Name, droop), 1));
+            var idle = r.IdleAvg is double ia2 ? $"{Loc.T("StressRailIdle")} {ia2.ToString("0.00", c)} → " : "";
+            psuRows.Add((string.Format(Loc.T("StressRailFmt"), r.Name),
+                $"{idle}{r.Min.ToString("0.00", c)}–{r.Max.ToString("0.00", c)} {Loc.T("UnitV")} ({lo.ToString("+0.0;−0.0", c)} %)",
+                outOfSpec ? Palette.BadColor : droop > 3 ? Palette.WarnColor : Palette.GoodColor));
+        }
+        if (_mode == Mode.Psu && psuRows.Count == 0) psuRows.Add((Loc.T("StressRails"), Loc.T("StressNoRails"), null));
+        if (_maxTotalPower is float tp && _mode is Mode.Psu or Mode.System)
+        {
+            var sys = tp + 60; // остальное: плата, память, накопители, вентиляторы
+            var rec = Math.Ceiling(sys / 0.8 / 50) * 50;
+            psuRows.Add((Loc.T("StressPeakPower"), $"{tp:0} {Loc.T("UnitW")}", null));
+            psuRows.Add((Loc.T("StressSystemPower"), $"≈ {sys:0} {Loc.T("UnitW")}", null));
+            psuRows.Add((Loc.T("StressPsuRecommend"), $"{rec:0} {Loc.T("UnitW")}", Palette.AccentColor));
         }
 
         var level = findings.Count == 0 ? 0 : findings.Max(f => f.Level);
@@ -462,13 +598,14 @@ public sealed class StressPage : UserControl
         };
         foreach (var f in findings)
             rows.Add((Loc.T(f.Level == 2 ? "StressProblem" : "StressAttention"), f.Text, f.Level == 2 ? Palette.BadColor : Palette.WarnColor));
+        rows.AddRange(psuRows);
         if (_maxCpuTemp != null || _maxCpuPower != null)
             rows.Add((Loc.T("StressCpuMax"), $"{Fmt(_maxCpuTemp, "°C")} · {Fmt(_maxCpuPower, Loc.T("UnitW"))}", null));
         if (cpuStart != null && cpuEnd != null)
             rows.Add((Loc.T("StressCpuClocks"), $"{cpuStart.Value.ToString("N0", c)} → {cpuEnd.Value.ToString("N0", c)} {Loc.T("UnitMHz")}", null));
         if (_maxGpuTemp != null || _maxGpuPower != null)
             rows.Add((Loc.T("StressGpuMax"), $"{Fmt(_maxGpuTemp, "°C")} · {Fmt(_maxGpuPower, Loc.T("UnitW"))}", null));
-        if (gpuStart != null && gpuEnd != null && _mode is Mode.Gpu or Mode.System)
+        if (gpuStart != null && gpuEnd != null && _mode is Mode.Gpu or Mode.System or Mode.Psu)
             rows.Add((Loc.T("StressGpuClocks"), $"{gpuStart.Value.ToString("N0", c)} → {gpuEnd.Value.ToString("N0", c)} {Loc.T("UnitMHz")}", null));
         if (_cpu != null) rows.Add((Loc.T("StressCpuChecks"), string.Format(Loc.T("StressErrorsFmt"), cpuErr), cpuErr > 0 ? Palette.BadColor : Palette.GoodColor));
         if (_ram != null) rows.Add((Loc.T("StressRamChecks"), string.Format(Loc.T("StressRamFmt"), (_ram.AllocatedMb / 1024.0).ToString("0.0", c), _ram.Passes.ToString("0.0", c), ramErr.ToString("N0", c)), ramErr > 0 ? Palette.BadColor : Palette.GoodColor));
@@ -477,7 +614,8 @@ public sealed class StressPage : UserControl
         _resultCard.IsVisible = true;
         _status.Text = Loc.T(_stopReason == "done" ? "StressFinished" : "StressStopped");
 
-        StressResults.Last = new StressSummary(_mode.ToString().ToLowerInvariant(), secs, level == 0, findings.Select(f => f.Text).ToList());
+        StressResults.Last = new StressSummary(_mode.ToString().ToLowerInvariant(), Loc.T(Modes.First(m => m.Mode == _mode).Title),
+            DateTimeOffset.Now, secs, level == 0, verdict, findings.Select(f => f.Text).ToList(), rows.Select(r => (r.Item1, r.Item2)).ToList());
     }
 
     private static string Fmt(float? v, string unit) => v is float x ? $"{x:0} {unit}" : "—";

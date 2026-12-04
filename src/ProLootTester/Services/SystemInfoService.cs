@@ -272,6 +272,7 @@ public static class SystemInfoService
             section.AddText("Name", name);
             if (vram > 0) section.Add("VideoMemory", () => Fmt.MemSize(vram));
             section.AddText("Driver", Str(g, "DriverVersion"));
+            if (LinkInfo.ForPnpId(Str(g, "PNPDeviceID")) is { } link) section.Add("PcieBus", () => LinkInfo.GpuText(link));
             if (w > 0 && h > 0) section.Add("Resolution", () => $"{w:0} × {h:0}");
             if (hz > 1) section.Add("RefreshRate", () => $"{hz:0} {Loc.T("UnitHz")}");
         }

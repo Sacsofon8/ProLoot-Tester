@@ -212,6 +212,7 @@ public static class SystemSnapshot
                 ["vram_mb"] = NInt(vram / 1048576.0),
                 ["driver"] = N(Str(g, "DriverVersion") is { Length: > 0 } d ? d : null),
                 ["discrete"] = IsDiscrete(name, vendor),
+                ["pcie"] = LinkInfo.ForPnpId(Str(g, "PNPDeviceID"))?.ToJson(),
             });
         }
 
@@ -278,6 +279,7 @@ public static class SystemSnapshot
                 ["type"] = d.IsSsd ? "SSD" : d.MediaType == 3 ? "HDD" : null,
                 ["bus"] = N(d.Bus.Length > 0 ? d.Bus : null),
                 ["capacity_gb"] = NInt(d.Size / 1e9),
+                ["link"] = d.Link?.ToJson(),
                 ["system_drive"] = d.Volumes.Contains(systemLetter, StringComparer.OrdinalIgnoreCase),
                 ["health"] = new JsonObject
                 {

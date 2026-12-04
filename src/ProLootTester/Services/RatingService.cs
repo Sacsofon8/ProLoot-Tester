@@ -52,7 +52,8 @@ public sealed record PerfRunData(
     double? IdleCpuLoad,
     string? PowerSource,
     string? PowerPlan,
-    bool SensorsAvailable);
+    bool SensorsAvailable,
+    BusLink? GpuLink = null);
 
 /// <summary>
 /// Отправка результата в рейтинг ProLoot (POST /api/bench/results) и удаление.
@@ -241,6 +242,7 @@ public static class RatingService
                 ["name"] = d.Gpu.Adapter.Name,
                 ["vendor_id"] = $"0x{d.Gpu.Adapter.VendorId:x4}",
                 ["vram_mb"] = (long)(d.Gpu.Adapter.DedicatedBytes >> 20),
+                ["pcie_under_load"] = d.GpuLink?.ToJson(),
             },
             ["score"] = Math.Round(d.Gpu.Score),
             ["subtests"] = subtests,

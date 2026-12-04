@@ -412,7 +412,7 @@ public sealed class SensorsPage : UserControl
         _ => fallback,
     };
 
-    private static string Format(SensorType type, float? value)
+    internal static string Format(SensorType type, float? value)
     {
         if (value is not float v || float.IsNaN(v)) return "—";
         var c = CultureInfo.CurrentCulture;
