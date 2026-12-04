@@ -73,15 +73,13 @@ jobs:
           -p:DebugType=none
           -o out/linux
 
-      - name: Smoke test (Xvfb, 20 секунд)
+      - name: Self-test (все разделы, Xvfb)
         continue-on-error: true
         run: |
           sudo apt-get install -y -qq xvfb >/dev/null
-          xvfb-run -a ./out/linux/ProLootTester > smoke.log 2>&1 &
-          sleep 25
-          if pgrep -f out/linux/ProLootTester >/dev/null; then echo "SMOKE OK: still running"; pkill -f out/linux/ProLootTester; else echo "SMOKE FAIL: exited"; fi
-          echo "----- output -----"; tail -80 smoke.log
-          echo "----- crash.log -----"; tail -80 ~/.config/ProLootTester/crash.log 2>/dev/null || true
+          PROLOOT_SELFTEST=1 timeout 120 xvfb-run -a ./out/linux/ProLootTester > smoke.log 2>&1; echo "exit code: $?"
+          grep -E "SELFTEST|Exception|error" smoke.log | head -60
+          echo "----- crash.log -----"; cat ~/.config/ProLootTester/crash.log 2>/dev/null || echo "(нет)"
 
       - name: Build tar.gz and AppImage
         run: |
@@ -133,18 +131,6 @@ jobs:
           -p:DebugType=none
           -o out/mac
 
-      - name: Smoke test (запуск на 20 секунд)
-        if: matrix.rid == 'osx-arm64'
-        continue-on-error: true
-        run: |
-          ./out/mac/ProLootTester > smoke.log 2>&1 &
-          pid=$!
-          sleep 20
-          if kill -0 $pid 2>/dev/null; then echo "SMOKE OK: still running"; kill $pid; else echo "SMOKE FAIL: exited"; fi
-          echo "----- output -----"; cat smoke.log | tail -80
-          echo "----- crash.log -----"; cat "$HOME/Library/Application Support/ProLootTester/crash.log" 2>/dev/null | tail -80 || true
-          ls -1 ~/Library/Logs/DiagnosticReports 2>/dev/null | tail -5 || true
-
       - name: Build .app bundle
         run: |
           set -e
@@ -161,6 +147,14 @@ jobs:
           iconutil -c icns icon.iconset -o "$app/Contents/Resources/proloot.icns"
           chmod +x "$app/Contents/MacOS/ProLootTester"
           codesign --force --deep -s - "$app"
+          echo "----- self-test (.app) -----"
+          rm -f "$HOME/Library/Application Support/ProLootTester/crash.log"
+          set +e
+          PROLOOT_SELFTEST=1 perl -e 'alarm shift; exec @ARGV' 150 "$app/Contents/MacOS/ProLootTester" > selftest.log 2>&1; echo "exit code: $?"
+          grep -E "SELFTEST|Exception|Unhandled|Abort" selftest.log | head -60 || true
+          echo "----- crash.log -----"; cat "$HOME/Library/Application Support/ProLootTester/crash.log" 2>/dev/null || echo "(нет)"
+          ls -1t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i proloot | head -3 | while read f; do echo "== $f"; head -c 4000 ~/Library/Logs/DiagnosticReports/"$f"; done || true
+          set -e
           arch=${{ matrix.rid }}; arch=${arch#osx-}
           (cd dist && ditto -c -k --keepParent "ProLoot Tester.app" "ProLootTester-$v-macos-$arch.zip" && rm -rf "ProLoot Tester.app" && shasum -a 256 *.zip > "SHA256SUMS-macos-$arch.txt")
           ls -la dist

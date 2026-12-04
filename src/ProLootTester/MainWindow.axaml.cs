@@ -105,6 +105,42 @@ public partial class MainWindow : Window
         UpdateLanguageButtons();
 
         if (first != null) first.IsChecked = true;
+        if (Environment.GetEnvironmentVariable("PROLOOT_SELFTEST") == "1") SelfTest();
+    }
+
+    /// <summary>Самопроверка для сборки: по очереди открывает все разделы и языки, ошибки пишет в журнал сбоев.</summary>
+    private void SelfTest()
+    {
+        var items = NavPanel.Children.OfType<RadioButton>().ToList();
+        var langs = Loc.Languages.Select(l => l.Code).ToList();
+        int step = 0;
+        var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+        timer.Tick += (_, _) =>
+        {
+            try
+            {
+                if (step < items.Count)
+                {
+                    Console.WriteLine($"SELFTEST page {step + 1}/{items.Count}");
+                    items[step].IsChecked = true;
+                }
+                else if (step < items.Count + langs.Count)
+                {
+                    var code = langs[step - items.Count];
+                    Console.WriteLine($"SELFTEST lang {code}");
+                    Loc.Set(code);
+                }
+                else
+                {
+                    timer.Stop();
+                    Console.WriteLine("SELFTEST DONE");
+                    Close();
+                }
+            }
+            catch (Exception ex) { Program.Log("selftest", ex); }
+            step++;
+        };
+        timer.Start();
     }
 
     private void Show(PageDef def)
