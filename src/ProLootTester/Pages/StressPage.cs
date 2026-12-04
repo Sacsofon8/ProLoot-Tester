@@ -183,6 +183,7 @@ public sealed class StressPage : UserControl
                     },
                 },
             };
+            rb.IsEnabled = ModeAvailable(m.Mode);
             _modeButtons.Add(rb);
             var card = Ui.Card(rb);
             card.Margin = new Thickness(7, 0, 7, 8);
@@ -264,6 +265,9 @@ public sealed class StressPage : UserControl
         if (_overheat.Content is TextBlock tb)
             tb.Text = string.Format(Loc.T("StressOverheatFmt"), CpuTempLimit, GpuTempLimit);
     }
+
+    /// <summary>Нагрузка на видеокарту (Direct3D 11) пока есть только в Windows.</summary>
+    private static bool ModeAvailable(Mode m) => OperatingSystem.IsWindows() || m is Mode.Cpu or Mode.Ram;
 
     private Mode SelectedMode => _modeButtons.FirstOrDefault(b => b.IsChecked == true)?.Tag is Mode m ? m : Mode.Cpu;
 
@@ -389,7 +393,7 @@ public sealed class StressPage : UserControl
     {
         if (((StackPanel)_start.Content!).Children[1] is TextBlock label)
             label.Text = Loc.T(running ? "StressStop" : "StressStart");
-        foreach (var b in _modeButtons) b.IsEnabled = !running;
+        foreach (var b in _modeButtons) b.IsEnabled = !running && ModeAvailable(b.Tag is Mode m ? m : Mode.Cpu);
         _duration.IsEnabled = _overheat.IsEnabled = !running;
     }
 

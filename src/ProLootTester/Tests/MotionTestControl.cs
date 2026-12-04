@@ -24,7 +24,7 @@ public sealed class MotionTestControl : Control
     private static readonly IBrush TextBrush = new SolidColorBrush(Color.Parse("#F5F4F7"));
     private static readonly IBrush MutedBrush = new SolidColorBrush(Color.Parse("#B7AFC3"));
     private static readonly IBrush AccentBrush = new SolidColorBrush(Color.Parse("#F1DC39"));
-    private static readonly Typeface Font = new("Segoe UI", FontStyle.Normal, FontWeight.SemiBold);
+    private static readonly Typeface Font = new(OperatingSystem.IsWindows() ? new FontFamily("Segoe UI") : FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
 
     private long _frame;
     private long _framesAtMark;

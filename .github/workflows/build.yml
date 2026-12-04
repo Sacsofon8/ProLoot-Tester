@@ -1,0 +1,150 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish single-file exe
+        run: >
+          dotnet publish src/ProLootTester/ProLootTester.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -o out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProLootTester-win-x64
+          path: out/ProLootTester.exe
+          if-no-files-found: error
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer and portable zip
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content src/ProLootTester/ProLootTester.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DMyAppVersion=$v" installer\ProLootTester.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path out\ProLootTester.exe -DestinationPath "out\installer\ProLootTester-$v-portable.zip"
+          $sums = @(Get-FileHash out\installer\* -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" })
+          $sums | Out-File out\installer\SHA256SUMS.txt -Encoding ascii
+          Get-ChildItem out\installer
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProLootTester-Setup
+          path: out/installer/*
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish linux-x64
+        run: >
+          dotnet publish src/ProLootTester/ProLootTester.csproj
+          -c Release -r linux-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -o out/linux
+
+      - name: Build tar.gz and AppImage
+        run: |
+          set -e
+          v=$(grep -oP '(?<=<Version>)[^<]+' src/ProLootTester/ProLootTester.csproj)
+          mkdir -p dist pkg/ProLootTester
+          cp out/linux/ProLootTester pkg/ProLootTester/
+          chmod +x pkg/ProLootTester/ProLootTester
+          cp src/ProLootTester/Assets/logo.png pkg/ProLootTester/proloot-tester.png
+          cp packaging/linux/install.sh pkg/ProLootTester/
+          cp packaging/linux/README.txt pkg/ProLootTester/
+          chmod +x pkg/ProLootTester/install.sh
+          tar -czf "dist/ProLootTester-$v-linux-x64.tar.gz" -C pkg ProLootTester
+
+          mkdir -p AppDir/usr/bin
+          cp out/linux/ProLootTester AppDir/usr/bin/
+          cp packaging/linux/AppRun AppDir/AppRun
+          chmod +x AppDir/AppRun AppDir/usr/bin/ProLootTester
+          cp packaging/linux/proloot-tester.desktop AppDir/
+          cp src/ProLootTester/Assets/logo.png AppDir/proloot-tester.png
+          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
+          chmod +x appimagetool
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool AppDir "dist/ProLootTester-$v-x86_64.AppImage"
+          (cd dist && sha256sum * > SHA256SUMS-linux.txt)
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProLootTester-Linux
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-14
+    strategy:
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish ${{ matrix.rid }}
+        run: >
+          dotnet publish src/ProLootTester/ProLootTester.csproj
+          -c Release -r ${{ matrix.rid }} --self-contained true
+          -p:DebugType=none
+          -o out/mac
+
+      - name: Build .app bundle
+        run: |
+          set -e
+          v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/ProLootTester/ProLootTester.csproj | head -1)
+          app="dist/ProLoot Tester.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp -R out/mac/. "$app/Contents/MacOS/"
+          sed "s/__VERSION__/$v/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+          mkdir icon.iconset
+          for s in 16 32 64 128 256 512; do
+            sips -z $s $s src/ProLootTester/Assets/logo.png --out icon.iconset/icon_${s}x${s}.png >/dev/null
+            d=$((s*2)); sips -z $d $d src/ProLootTester/Assets/logo.png --out icon.iconset/icon_${s}x${s}@2x.png >/dev/null
+          done
+          iconutil -c icns icon.iconset -o "$app/Contents/Resources/proloot.icns"
+          chmod +x "$app/Contents/MacOS/ProLootTester"
+          codesign --force --deep -s - "$app"
+          arch=${{ matrix.rid }}; arch=${arch#osx-}
+          (cd dist && ditto -c -k --keepParent "ProLoot Tester.app" "ProLootTester-$v-macos-$arch.zip" && rm -rf "ProLoot Tester.app" && shasum -a 256 *.zip > "SHA256SUMS-macos-$arch.txt")
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProLootTester-macOS-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error

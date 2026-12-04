@@ -19,8 +19,29 @@ public static class Palette
     public static readonly IBrush Purple = new SolidColorBrush(Color.Parse("#C3A6DB"));
     public static readonly IBrush IconBg = new SolidColorBrush(Color.Parse("#25172E"));
 
-    /// <summary>Иконки Windows: Segoe Fluent Icons (Win 11) или Segoe MDL2 Assets (Win 10).</summary>
-    public static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    /// <summary>Иконки Windows: Segoe Fluent Icons (Win 11) или Segoe MDL2 Assets (Win 10).
+    /// В Linux и macOS этих шрифтов нет — там значки заменяются символами Юникода (см. <see cref="Glyph"/>).</summary>
+    public static readonly FontFamily IconFont = OperatingSystem.IsWindows()
+        ? new("Segoe Fluent Icons, Segoe MDL2 Assets")
+        : FontFamily.Default;
+
+    private static readonly Dictionary<char, string> Fallback = new()
+    {
+        ['\uE706'] = "☀", ['\uE711'] = "✕", ['\uE71A'] = "■", ['\uE71C'] = "▽", ['\uE720'] = "🎤", ['\uE722'] = "📷",
+        ['\uE724'] = "➤", ['\uE72C'] = "⟳", ['\uE734'] = "★", ['\uE73E'] = "✓", ['\uE74D'] = "🗑", ['\uE74E'] = "💾",
+        ['\uE765'] = "⌨", ['\uE767'] = "🔊", ['\uE768'] = "▶", ['\uE76B'] = "‹", ['\uE76C'] = "›", ['\uE770'] = "🖥",
+        ['\uE774'] = "🌐", ['\uE790'] = "🎨", ['\uE7BA'] = "⚠", ['\uE7C8'] = "●", ['\uE7EF'] = "⚙", ['\uE7F4'] = "🖥",
+        ['\uE7F6'] = "🎧", ['\uE7F8'] = "💻", ['\uE838'] = "📂", ['\uE83F'] = "🔋", ['\uE896'] = "⬇", ['\uE8A5'] = "📄",
+        ['\uE8A7'] = "↗", ['\uE8BD'] = "💬", ['\uE8C8'] = "⧉", ['\uE916'] = "⏱", ['\uE945'] = "⚡", ['\uE950'] = "▦",
+        ['\uE9D9'] = "📈", ['\uE9F5'] = "⚙", ['\uE9F9'] = "📋", ['\uEC4A'] = "🚀", ['\uEDA2'] = "💽", ['\uEEA1'] = "▤",
+    };
+
+    /// <summary>Значок для текущей ОС: в Windows — как есть, в Linux и macOS — символ Юникода.</summary>
+    public static string Glyph(string glyph)
+    {
+        if (OperatingSystem.IsWindows() || string.IsNullOrEmpty(glyph)) return glyph;
+        return string.Concat(glyph.Select(ch => ch is >= '\uE000' and <= '\uF8FF' ? Fallback.GetValueOrDefault(ch, "•") : ch.ToString()));
+    }
 
     public static IBrush Chip(Color c) => new SolidColorBrush(c, 0.16);
 }

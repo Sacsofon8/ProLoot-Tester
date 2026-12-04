@@ -189,7 +189,7 @@ public sealed class SensorsPage : UserControl
                 t.Value.Text = "—";
                 t.Value.Foreground = Palette.Dim;
                 t.Source.Text = Loc.T(t.TitleKey == "TileCpuTemp" || t.TitleKey == "TileCpuPower"
-                    ? (SensorService.IsAdmin ? "NeedPawnIo" : "NeedAdmin")
+                    ? (!OperatingSystem.IsWindows() ? "NoData" : SensorService.IsAdmin ? "NeedPawnIo" : "NeedAdmin")
                     : "NoData");
             }
         }

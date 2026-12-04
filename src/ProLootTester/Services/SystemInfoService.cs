@@ -64,6 +64,8 @@ public static class SystemInfoService
     {
         var list = new List<InfoSection>();
 
+        if (!OperatingSystem.IsWindows() && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()))
+            return Platform.Posix.Sections();
         if (!OperatingSystem.IsWindows())
         {
             list.Add(new InfoSection("SecOs", Glyphs.Os)

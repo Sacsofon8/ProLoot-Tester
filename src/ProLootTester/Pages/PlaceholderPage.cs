@@ -11,7 +11,7 @@ namespace ProLootTester.Pages;
 /// <summary>Заглушка для разделов, которые появятся в следующих версиях.</summary>
 public sealed class PlaceholderPage : UserControl
 {
-    public PlaceholderPage(string titleKey, string glyph)
+    public PlaceholderPage(string titleKey, string glyph, string textKey = "ComingSoonText", string headKey = "ComingSoonTitle")
     {
         var logo = new Image
         {
@@ -28,8 +28,8 @@ public sealed class PlaceholderPage : UserControl
             Children =
             {
                 logo,
-                Ui.Text("ComingSoonTitle", 20, weight: FontWeight.SemiBold),
-                Ui.Text("ComingSoonText", 14, Palette.Muted),
+                Ui.Text(headKey, 20, weight: FontWeight.SemiBold),
+                Ui.Text(textKey, 14, Palette.Muted),
             },
         };
         foreach (var c in body.Children) c.HorizontalAlignment = HorizontalAlignment.Center;

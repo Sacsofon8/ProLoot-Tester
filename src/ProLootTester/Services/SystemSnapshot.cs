@@ -21,6 +21,7 @@ public static class SystemSnapshot
 {
     public static JsonObject Collect(List<DiskHealth>? disks)
     {
+        if (!OperatingSystem.IsWindows()) return Platform.Posix.Snapshot(disks);
         var system = new JsonObject
         {
             ["os"] = Os(),

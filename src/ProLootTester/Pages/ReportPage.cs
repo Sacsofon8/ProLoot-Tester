@@ -32,7 +32,12 @@ public sealed class ReportPage : UserControl
         _folder.Click += (_, _) =>
         {
             if (_savedPath == null) return;
-            try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{_savedPath}\"") { UseShellExecute = true }); }
+            try
+            {
+                if (OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{_savedPath}\"") { UseShellExecute = true });
+                else if (OperatingSystem.IsMacOS()) Process.Start("open", $"-R \"{_savedPath}\"");
+                else SensorService.OpenUrl(Path.GetDirectoryName(_savedPath) ?? _savedPath);
+            }
             catch { /* ignore */ }
         };
         _open.IsVisible = _folder.IsVisible = false;

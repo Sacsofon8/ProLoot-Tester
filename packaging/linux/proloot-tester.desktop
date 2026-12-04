@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ProLoot Tester
+Comment=Hardware diagnostics and benchmarks
+Comment[ru]=Диагностика и тесты компьютера
+Exec=ProLootTester
+Icon=proloot-tester
+Terminal=false
+Categories=System;Utility;

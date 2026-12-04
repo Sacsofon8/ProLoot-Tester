@@ -31,6 +31,21 @@ public static class RunInfo
     /// <summary>Средняя загрузка процессора за интервал (в процентах), до начала тестов.</summary>
     public static double? MeasureCpuLoad(TimeSpan interval)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            static (long Idle, long Total)? Stat()
+            {
+                var line = Platform.Posix.Read("/proc/stat")?.Split('\n').FirstOrDefault(l => l.StartsWith("cpu "));
+                if (line == null) return null;
+                var v = line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(x => long.TryParse(x, out var n) ? n : 0).ToArray();
+                return v.Length < 5 ? null : (v[3] + v[4], v.Sum());
+            }
+            var a = Stat();
+            Thread.Sleep(interval);
+            var b = Stat();
+            if (a == null || b == null || b.Value.Total <= a.Value.Total) return null;
+            return Math.Round(Math.Clamp(100.0 * (1 - (b.Value.Idle - a.Value.Idle) / (double)(b.Value.Total - a.Value.Total)), 0, 100), 1);
+        }
         if (!OperatingSystem.IsWindows()) return null;
         try
         {
@@ -47,7 +62,7 @@ public static class RunInfo
     /// <summary>"ac", "battery" или null.</summary>
     public static string? PowerSource()
     {
-        if (!OperatingSystem.IsWindows()) return null;
+        if (!OperatingSystem.IsWindows()) return Platform.Posix.AcOnline() switch { true => "ac", false => "battery", _ => null };
         try
         {
             if (!GetSystemPowerStatus(out var s)) return null;
@@ -78,8 +93,9 @@ public static class RunInfo
     }
 
     /// <summary>Название активной схемы электропитания («Сбалансированная», «Высокая производительность»…).</summary>
-    public static string? PowerPlan() =>
-        Str(First("SELECT ElementName FROM Win32_PowerPlan WHERE IsActive = TRUE", @"root\cimv2\power"), "ElementName");
+    public static string? PowerPlan() => OperatingSystem.IsWindows()
+        ? Str(First("SELECT ElementName FROM Win32_PowerPlan WHERE IsActive = TRUE", @"root\cimv2\power"), "ElementName")
+        : Platform.Posix.Read("/sys/firmware/acpi/platform_profile");
 
     /// <summary>Включена ли безопасность на основе виртуализации (снижает производительность в части задач).</summary>
     public static bool? VbsEnabled()

@@ -72,7 +72,7 @@ public static class BatteryService
     /// <summary>Не давать системе уснуть и гасить экран во время теста.</summary>
     public static void KeepAwake(bool on)
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) { Platform.Posix.KeepAwake(on); return; }
         try { SetThreadExecutionState(on ? EsContinuous | EsSystemRequired | EsDisplayRequired : EsContinuous); }
         catch { /* ignore */ }
     }
@@ -122,6 +122,7 @@ public static class BatteryService
     /// <summary>Полное чтение (WMI, около 100–300 мс): вызывать не из UI-потока.</summary>
     public static BatteryState Read()
     {
+        if (!OperatingSystem.IsWindows()) return Platform.Posix.Battery();
         bool? onAc = null;
         double? pct = null;
         int? estimate = null;
@@ -159,6 +160,11 @@ public static class BatteryService
     /// <summary>Быстрое чтение питания (Win32): от сети ли и процент заряда.</summary>
     public static (bool? OnAc, double? Pct) Quick()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            var b = Platform.Posix.Battery();
+            return (Platform.Posix.AcOnline() ?? b.OnAc, b.ChargePct);
+        }
         if (!OperatingSystem.IsWindows() || !GetSystemPowerStatus(out var ps)) return (null, null);
         return (ps.AcLineStatus switch { 1 => true, 0 => false, _ => null },
                 ps.BatteryLifePercent <= 100 ? ps.BatteryLifePercent : null);

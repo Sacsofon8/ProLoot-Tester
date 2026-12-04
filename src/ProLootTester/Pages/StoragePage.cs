@@ -67,6 +67,11 @@ public sealed class StoragePage : UserControl
 
         _startBench = Ui.MakeButton("BenchStart", "", "accent");
         _startBench.Click += async (_, _) => await ToggleBenchAsync();
+        if (!OperatingSystem.IsWindows())
+        {
+            _startBench.IsEnabled = false;
+            ToolTip.SetTip(_startBench, Loc.T("OnlyWindowsShort"));
+        }
 
         var benchTitle = Ui.Text("BenchTitle", 20, weight: FontWeight.Bold);
         benchTitle.Margin = new Thickness(0, 22, 0, 4);
@@ -393,6 +398,7 @@ public sealed class StoragePage : UserControl
 
     private async Task ToggleBenchAsync()
     {
+        if (!OperatingSystem.IsWindows()) return;
         if (_cts != null)
         {
             _cts.Cancel();

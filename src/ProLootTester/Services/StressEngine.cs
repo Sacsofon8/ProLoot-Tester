@@ -148,6 +148,15 @@ public sealed class MemoryStress
             var s = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
             if (GlobalMemoryStatusEx(ref s)) avail = (long)s.AvailPhys;
         }
+        else if (OperatingSystem.IsLinux())
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(Platform.Posix.Read("/proc/meminfo") ?? "", @"MemAvailable:\s*(\d+)\s*kB");
+            if (m.Success) avail = long.Parse(m.Groups[1].Value) * 1024;
+        }
+        else if (Platform.Posix.MemoryTotalGb() is double total)
+        {
+            avail = (long)(total * 0.5 * 1073741824); // macOS: половина памяти — сжатие и подкачка не дают оценить точнее
+        }
         var bytes = (long)((avail - (1536L << 20)) * share);
         return Math.Max(256L << 20, bytes);
     }

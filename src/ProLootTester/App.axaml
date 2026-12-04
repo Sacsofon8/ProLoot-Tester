@@ -13,7 +13,7 @@
     <SolidColorBrush x:Key="MutedBrush" Color="#B7AFC3" />
     <SolidColorBrush x:Key="DimBrush" Color="#777080" />
     <SolidColorBrush x:Key="AccentBrush" Color="#F1DC39" />
-    <SolidColorBrush x:Key="AccentTextBrush" Color="#21172B" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#3D1670" />
     <SolidColorBrush x:Key="PurpleBrush" Color="#A07AB3" />
     <SolidColorBrush x:Key="NavHoverBrush" Color="#1E1927" />
     <SolidColorBrush x:Key="NavActiveBrush" Color="#25172E" />
@@ -69,6 +69,21 @@
     <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#D9C52F" />
       <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+    </Style>
+
+    <!-- Текст и значки на жёлтых кнопках — фиолетовые в любом состоянии -->
+    <Style Selector="Button.accent TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.lang.active TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.accent:disabled">
+      <Setter Property="Opacity" Value="0.55" />
     </Style>
 
     <!-- Контурная кнопка, как «Войти» на сайте -->

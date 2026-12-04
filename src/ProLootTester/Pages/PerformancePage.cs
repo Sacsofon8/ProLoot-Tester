@@ -112,6 +112,19 @@ public sealed class PerformancePage : UserControl
         void DiskLabel() => diskLabel.Text = string.Format(Loc.T("IncludeDiskFmt"), SystemDrive.TrimEnd('\\'));
         DiskLabel();
         Loc.Changed += DiskLabel;
+        if (!OperatingSystem.IsWindows())
+        {
+            // Тесты видеокарты (Direct3D 11) и накопителя (ввод-вывод Windows) пока есть только в Windows
+            _withGpu.IsChecked = _withDisk.IsChecked = false;
+            _withGpu.IsEnabled = _withDisk.IsEnabled = false;
+            void Suffix()
+            {
+                gpuLabel.Text = $"{Loc.T("IncludeGpu")} ({Loc.T("OnlyWindowsShort")})";
+                diskLabel.Text = $"{string.Format(Loc.T("IncludeDiskFmt"), SystemDrive.TrimEnd('\\'))} ({Loc.T("OnlyWindowsShort")})";
+            }
+            Suffix();
+            Loc.Changed += Suffix;
+        }
         var includeLabel = Ui.Text("IncludeTitle", 13, Palette.Muted);
         includeLabel.VerticalAlignment = VerticalAlignment.Center;
         var options = new StackPanel
@@ -394,7 +407,7 @@ public sealed class PerformancePage : UserControl
             PerfResults.MaxGpuTemp = _maxGpuTemp;
             PerfResults.MaxGpuPower = _maxGpuPower;
             PerfResults.MaxGpuClock = _maxGpuClock;
-            _withGpu.IsEnabled = _withDisk.IsEnabled = true;
+            _withGpu.IsEnabled = _withDisk.IsEnabled = OperatingSystem.IsWindows();
             _cts.Dispose();
             _cts = null;
             _progress.IsVisible = false;
@@ -530,7 +543,7 @@ public sealed class PerformancePage : UserControl
             Cell(Loc.T("TotalScore"), Palette.Accent, bold: true),
             Cell("", Palette.Text),
             Cell(g != null ? g.Score.ToString("N0", c) : "—", Palette.Accent, true, true));
-        _vramButton.IsEnabled = _cts == null && !_vramRunning;
+        _vramButton.IsEnabled = _cts == null && !_vramRunning && OperatingSystem.IsWindows();
         if (!_vramRunning)
             _vramStatus.Text = PerfResults.Vram is { } vr
                 ? vr.Passed

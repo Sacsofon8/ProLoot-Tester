@@ -14,7 +14,7 @@ public static class Ui
     {
         var tb = new TextBlock
         {
-            Text = glyph,
+            Text = Palette.Glyph(glyph),
             FontFamily = Palette.IconFont,
             FontSize = size,
             VerticalAlignment = VerticalAlignment.Center,
@@ -52,7 +52,7 @@ public static class Ui
         BorderThickness = new Thickness(1),
         Child = new TextBlock
         {
-            Text = glyph,
+            Text = Palette.Glyph(glyph),
             FontFamily = Palette.IconFont,
             FontSize = size * 0.45,
             Foreground = Palette.Accent,

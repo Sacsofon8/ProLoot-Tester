@@ -73,7 +73,7 @@ public static class StorageService
     public static List<DiskHealth> Collect()
     {
         var disks = new List<DiskHealth>();
-        if (!OperatingSystem.IsWindows()) return disks;
+        if (!OperatingSystem.IsWindows()) return Platform.Posix.Disks();
 
         foreach (var d in Query("SELECT DeviceId, FriendlyName, SerialNumber, FirmwareVersion, MediaType, BusType, Size, HealthStatus FROM MSFT_PhysicalDisk"))
         {

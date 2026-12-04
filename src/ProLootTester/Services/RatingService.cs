@@ -192,7 +192,7 @@ public static class RatingService
             {
                 ["name"] = "ProLoot Tester",
                 ["version"] = AppVersion,
-                ["platform"] = OperatingSystem.IsWindows() ? (Environment.Is64BitProcess ? "windows-x64" : "windows-x86") : "unknown",
+                ["platform"] = OperatingSystem.IsWindows() ? (Environment.Is64BitProcess ? "windows-x64" : "windows-x86") : Platform.Posix.RuntimePlatform,
                 ["language"] = language,
             },
             ["methodology"] = new JsonObject

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Principal;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
+using ProLootTester.Services.Platform;
 
 namespace ProLootTester.Services;
 
@@ -21,14 +22,17 @@ public sealed class SensorService : IDisposable
     private readonly object _lock = new();
     private Computer? _computer;
 
-    public bool IsOpen => _computer != null;
+    private bool _posix;
+
+    public bool IsOpen => _computer != null || _posix;
     public string? OpenError { get; private set; }
 
     public static bool IsAdmin
     {
         get
         {
-            if (!OperatingSystem.IsWindows()) return false;
+            // В Linux и macOS датчики читаются без повышения прав
+            if (!OperatingSystem.IsWindows()) return true;
             try
             {
                 using var id = WindowsIdentity.GetCurrent();
@@ -79,7 +83,12 @@ public sealed class SensorService : IDisposable
     {
         lock (_lock)
         {
-            if (_computer != null) return;
+            if (_computer != null || _posix) return;
+            if (!OperatingSystem.IsWindows())
+            {
+                _posix = OperatingSystem.IsLinux();
+                return;
+            }
             try
             {
                 var c = new Computer
@@ -106,6 +115,7 @@ public sealed class SensorService : IDisposable
     /// <summary>Обновить все датчики и вернуть снимок (вызывать не из UI-потока).</summary>
     public List<HardwareReading> Read()
     {
+        if (_posix) return Hwmon.Read();
         var result = new List<HardwareReading>();
         lock (_lock)
         {
