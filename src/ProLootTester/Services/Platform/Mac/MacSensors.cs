@@ -47,107 +47,134 @@ public static unsafe class MacSensors
 
     private static void ReadAll(List<HardwareReading> list)
     {
-        var smc = Smc.Instance;
+        // Каждый источник и каждый раздел — отдельно: сбой одного не должен скрывать остальные датчики
+        Smc? smc = null;
+        try { smc = Smc.Instance; } catch { /* нет SMC */ }
         var hid = Hid.Read();
-        var report = Report.Sample();
+        ReportSample? report = null;
+        try { report = Report.Sample(); } catch (Exception ex) { Debug.WriteLine(ex); }
 
         // ---------- Процессор ----------
-        var cpu = new List<SensorReading>();
-        var pTemps = smc?.Values("Tp") ?? [];
-        var eTemps = smc?.Values("Te") ?? [];
-        // Intel Mac: TC* — процессор
-        if (pTemps.Count + eTemps.Count == 0 && !MacInfo.AppleSilicon && smc != null) pTemps = smc.Values("TC");
-        if (pTemps.Count + eTemps.Count == 0)
+        try
         {
-            pTemps = hid.Where(h => h.Name.StartsWith("pACC", StringComparison.Ordinal)).Select(h => h.Value).ToList();
-            eTemps = hid.Where(h => h.Name.StartsWith("eACC", StringComparison.Ordinal)).Select(h => h.Value).ToList();
-        }
-        if (pTemps.Count > 0) cpu.Add(Make("cpu/t/p", "P-Cores Average", SensorType.Temperature, pTemps.Average()));
-        if (eTemps.Count > 0) cpu.Add(Make("cpu/t/e", "E-Cores Average", SensorType.Temperature, eTemps.Average()));
-        if (pTemps.Count + eTemps.Count > 0) cpu.Add(Make("cpu/t/max", "Core Max", SensorType.Temperature, pTemps.Concat(eTemps).Max()));
-
-        if (report != null)
-        {
-            if (report.CpuW is float cw) cpu.Add(Make("cpu/p/pkg", "CPU Package", SensorType.Power, cw));
-            if (report.AneW is float aw) cpu.Add(Make("cpu/p/ane", "Neural Engine (ANE)", SensorType.Power, aw));
-            if (report.DramW is float dw) cpu.Add(Make("cpu/p/dram", "DRAM", SensorType.Power, dw));
-            if (report.PClusterMhz is float pc) cpu.Add(Make("cpu/c/pcl", "P-Cluster", SensorType.Clock, pc));
-            if (report.EClusterMhz is float ec) cpu.Add(Make("cpu/c/ecl", "E-Cluster", SensorType.Clock, ec));
-            for (int i = 0; i < report.Cores.Count; i++)
+            var cpu = new List<SensorReading>();
+            var pTemps = smc?.Values("Tp") ?? [];
+            var eTemps = smc?.Values("Te") ?? [];
+            // Intel Mac: TC* — процессор
+            if (pTemps.Count + eTemps.Count == 0 && !MacInfo.AppleSilicon && smc != null) pTemps = smc.Values("TC");
+            if (pTemps.Count + eTemps.Count == 0)
             {
-                var c = report.Cores[i];
-                if (c.Mhz is float mhz) cpu.Add(Make($"cpu/c/{i}", $"Core #{i + 1} ({c.Kind})", SensorType.Clock, mhz));
+                pTemps = hid.Where(h => h.Name.StartsWith("pACC", StringComparison.Ordinal)).Select(h => h.Value).ToList();
+                eTemps = hid.Where(h => h.Name.StartsWith("eACC", StringComparison.Ordinal)).Select(h => h.Value).ToList();
             }
-            for (int i = 0; i < report.Cores.Count; i++)
-                cpu.Add(Make($"cpu/l/{i}", $"Core #{i + 1} ({report.Cores[i].Kind})", SensorType.Load, report.Cores[i].Load));
+            if (pTemps.Count > 0) cpu.Add(Make("cpu/t/p", "P-Cores Average", SensorType.Temperature, pTemps.Average()));
+            if (eTemps.Count > 0) cpu.Add(Make("cpu/t/e", "E-Cores Average", SensorType.Temperature, eTemps.Average()));
+            if (pTemps.Count + eTemps.Count > 0) cpu.Add(Make("cpu/t/max", "Core Max", SensorType.Temperature, pTemps.Concat(eTemps).Max()));
+
+            if (report != null)
+            {
+                if (report.CpuW is float cw) cpu.Add(Make("cpu/p/pkg", "CPU Package", SensorType.Power, cw));
+                if (report.AneW is float aw) cpu.Add(Make("cpu/p/ane", "Neural Engine (ANE)", SensorType.Power, aw));
+                if (report.DramW is float dw) cpu.Add(Make("cpu/p/dram", "DRAM", SensorType.Power, dw));
+                if (report.PClusterMhz is float pc) cpu.Add(Make("cpu/c/pcl", "P-Cluster", SensorType.Clock, pc));
+                if (report.EClusterMhz is float ec) cpu.Add(Make("cpu/c/ecl", "E-Cluster", SensorType.Clock, ec));
+                for (int i = 0; i < report.Cores.Count; i++)
+                {
+                    var c = report.Cores[i];
+                    if (c.Mhz is float mhz) cpu.Add(Make($"cpu/c/{i}", $"Core #{i + 1} ({c.Kind})", SensorType.Clock, mhz));
+                }
+                for (int i = 0; i < report.Cores.Count; i++)
+                    cpu.Add(Make($"cpu/l/{i}", $"Core #{i + 1} ({report.Cores[i].Kind})", SensorType.Load, report.Cores[i].Load));
+            }
+            if (CpuLoad() is float load) cpu.Insert(0, Make("cpu/l/total", "CPU Total", SensorType.Load, load));
+            if (cpu.Count > 0) list.Add(new HardwareReading("mac/cpu", MacInfo.ChipName, HardwareType.Cpu, cpu));
         }
-        if (CpuLoad() is float load) cpu.Insert(0, Make("cpu/l/total", "CPU Total", SensorType.Load, load));
-        if (cpu.Count > 0) list.Add(new HardwareReading("mac/cpu", MacInfo.ChipName, HardwareType.Cpu, cpu));
+        catch (Exception ex) { Debug.WriteLine(ex); }
 
         // ---------- Видеокарта ----------
-        var gpu = new List<SensorReading>();
-        var gTemps = smc?.Values(MacInfo.AppleSilicon ? "Tg" : "TG") ?? [];
-        if (gTemps.Count == 0) gTemps = hid.Where(h => h.Name.StartsWith("GPU", StringComparison.Ordinal)).Select(h => h.Value).ToList();
-        if (gTemps.Count > 0)
+        try
         {
-            gpu.Add(Make("gpu/t", "GPU Core", SensorType.Temperature, gTemps.Average()));
-            gpu.Add(Make("gpu/t/max", "GPU Hot Spot", SensorType.Temperature, gTemps.Max()));
+            var gpu = new List<SensorReading>();
+            var gTemps = smc?.Values(MacInfo.AppleSilicon ? "Tg" : "TG") ?? [];
+            if (gTemps.Count == 0) gTemps = hid.Where(h => h.Name.StartsWith("GPU", StringComparison.Ordinal)).Select(h => h.Value).ToList();
+            if (gTemps.Count > 0)
+            {
+                gpu.Add(Make("gpu/t", "GPU Core", SensorType.Temperature, gTemps.Average()));
+                gpu.Add(Make("gpu/t/max", "GPU Hot Spot", SensorType.Temperature, gTemps.Max()));
+            }
+            if (report?.GpuW is float gw) gpu.Add(Make("gpu/p", "GPU Package", SensorType.Power, gw));
+            if (report?.GpuMhz is float gm) gpu.Add(Make("gpu/c", "GPU Core", SensorType.Clock, gm));
+            var (util, gpuMem) = GpuStats();
+            if (util is float u) gpu.Add(Make("gpu/l", "GPU Core", SensorType.Load, u));
+            else if (report?.GpuActive is float ga) gpu.Add(Make("gpu/l", "GPU Core", SensorType.Load, ga));
+            if (gpuMem is float gmem) gpu.Add(Make("gpu/m", "GPU Memory Used", SensorType.SmallData, gmem));
+            if (gpu.Count > 0)
+            {
+                var cores = MacInfo.GpuCores();
+                list.Add(new HardwareReading("mac/gpu", cores > 0 ? $"{MacInfo.ChipName} GPU · {cores}" : $"{MacInfo.ChipName} GPU", HardwareType.GpuApple, gpu));
+            }
         }
-        if (report?.GpuW is float gw) gpu.Add(Make("gpu/p", "GPU Package", SensorType.Power, gw));
-        if (report?.GpuMhz is float gm) gpu.Add(Make("gpu/c", "GPU Core", SensorType.Clock, gm));
-        var (util, gpuMem) = GpuStats();
-        if (util is float u) gpu.Add(Make("gpu/l", "GPU Core", SensorType.Load, u));
-        else if (report?.GpuActive is float ga) gpu.Add(Make("gpu/l", "GPU Core", SensorType.Load, ga));
-        if (gpuMem is float gmem) gpu.Add(Make("gpu/m", "GPU Memory Used", SensorType.SmallData, gmem));
-        if (gpu.Count > 0)
-        {
-            var cores = MacInfo.GpuCores();
-            list.Add(new HardwareReading("mac/gpu", cores > 0 ? $"{MacInfo.ChipName} GPU · {cores}" : $"{MacInfo.ChipName} GPU", HardwareType.GpuApple, gpu));
-        }
+        catch (Exception ex) { Debug.WriteLine(ex); }
 
         // ---------- Память ----------
-        if (Memory() is { } mem)
+        try
         {
-            var total = mem.Used + mem.Available;
-            list.Add(new HardwareReading("mac/mem", MacInfo.MemoryType is { } t ? $"{t} · {total:0} GB" : "Memory", HardwareType.Memory,
-            [
-                Make("mem/l", "Memory", SensorType.Load, total > 0 ? mem.Used / total * 100 : null),
-                Make("mem/u", "Memory Used", SensorType.Data, mem.Used),
-                Make("mem/a", "Memory Available", SensorType.Data, mem.Available),
-                Make("mem/s", "Swap Used", SensorType.Data, mem.Swap),
-            ]));
+            if (Memory() is { } mem)
+            {
+                var total = mem.Used + mem.Available;
+                list.Add(new HardwareReading("mac/mem", MacInfo.MemoryType is { } t ? $"{t} · {total:0} GB" : "Memory", HardwareType.Memory,
+                [
+                    Make("mem/l", "Memory", SensorType.Load, total > 0 ? mem.Used / total * 100 : null),
+                    Make("mem/u", "Memory Used", SensorType.Data, mem.Used),
+                    Make("mem/a", "Memory Available", SensorType.Data, mem.Available),
+                    Make("mem/s", "Swap Used", SensorType.Data, mem.Swap),
+                ]));
+            }
         }
+        catch (Exception ex) { Debug.WriteLine(ex); }
 
         // ---------- Накопитель ----------
-        var nand = hid.Where(h => h.Name.Contains("NAND", StringComparison.Ordinal)).Select(h => h.Value).ToList();
-        var smart = NvmeSmart.ReadCached();
-        var disk = new List<SensorReading>();
-        if (smart?.TemperatureC is float st) disk.Add(Make("ssd/t", "Temperature", SensorType.Temperature, st));
-        else if (nand.Count > 0) disk.Add(Make("ssd/t", "Temperature", SensorType.Temperature, nand.Max()));
-        if (smart != null)
+        try
         {
-            disk.Add(Make("ssd/used", "Percentage Used", SensorType.Level, smart.PercentageUsed));
-            disk.Add(Make("ssd/spare", "Available Spare", SensorType.Level, smart.AvailableSpare));
-            disk.Add(Make("ssd/r", "Data Read", SensorType.Data, (float)smart.ReadGb));
-            disk.Add(Make("ssd/w", "Data Written", SensorType.Data, (float)smart.WrittenGb));
+            var nand = hid.Where(h => h.Name.Contains("NAND", StringComparison.Ordinal)).Select(h => h.Value).ToList();
+            var smart = NvmeSmart.ReadCached();
+            var disk = new List<SensorReading>();
+            if (smart?.TemperatureC is float st) disk.Add(Make("ssd/t", "Temperature", SensorType.Temperature, st));
+            else if (nand.Count > 0) disk.Add(Make("ssd/t", "Temperature", SensorType.Temperature, nand.Max()));
+            if (smart != null)
+            {
+                disk.Add(Make("ssd/used", "Percentage Used", SensorType.Level, smart.PercentageUsed));
+                disk.Add(Make("ssd/spare", "Available Spare", SensorType.Level, smart.AvailableSpare));
+                disk.Add(Make("ssd/r", "Data Read", SensorType.Data, (float)smart.ReadGb));
+                disk.Add(Make("ssd/w", "Data Written", SensorType.Data, (float)smart.WrittenGb));
+            }
+            if (disk.Count > 0) list.Add(new HardwareReading("mac/ssd", MacInfo.Ssds().FirstOrDefault()?.Name ?? "Apple SSD", HardwareType.Storage, disk));
         }
-        if (disk.Count > 0) list.Add(new HardwareReading("mac/ssd", MacInfo.Ssds().FirstOrDefault()?.Name ?? "Apple SSD", HardwareType.Storage, disk));
+        catch (Exception ex) { Debug.WriteLine(ex); }
 
         // ---------- Система: вентиляторы, общая мощность ----------
-        var sys = new List<SensorReading>();
-        if (smc != null)
+        try
         {
-            for (int i = 0; i < smc.FanCount; i++)
-                if (smc.Read($"F{i}Ac") is float rpm) sys.Add(Make($"fan/{i}", $"Fan #{i + 1}", SensorType.Fan, rpm));
-            if (smc.Read("PSTR") is float total && total > 0) sys.Add(Make("sys/p", "System Total", SensorType.Power, total));
-            if (smc.Read("PDTR") is float dc && dc > 0) sys.Add(Make("sys/dc", "DC In", SensorType.Power, dc));
+            var sys = new List<SensorReading>();
+            if (smc != null)
+            {
+                for (int i = 0; i < smc.FanCount; i++)
+                    if (smc.Read($"F{i}Ac") is float rpm) sys.Add(Make($"fan/{i}", $"Fan #{i + 1}", SensorType.Fan, rpm));
+                if (smc.Read("PSTR") is float total && total > 0) sys.Add(Make("sys/p", "System Total", SensorType.Power, total));
+                if (smc.Read("PDTR") is float dc && dc > 0) sys.Add(Make("sys/dc", "DC In", SensorType.Power, dc));
+            }
+            var soc = hid.Where(h => h.Name.Contains("tdie", StringComparison.Ordinal)).Select(h => h.Value).ToList();
+            if (soc.Count > 0) sys.Add(Make("sys/soc", "SoC", SensorType.Temperature, soc.Max()));
+            if (sys.Count > 0) list.Add(new HardwareReading("mac/sys", MacInfo.MachineName ?? "Mac", HardwareType.Motherboard, sys));
         }
-        var soc = hid.Where(h => h.Name.Contains("tdie", StringComparison.Ordinal)).Select(h => h.Value).ToList();
-        if (soc.Count > 0) sys.Add(Make("sys/soc", "SoC", SensorType.Temperature, soc.Max()));
-        if (sys.Count > 0) list.Add(new HardwareReading("mac/sys", MacInfo.MachineName ?? "Mac", HardwareType.Motherboard, sys));
+        catch (Exception ex) { Debug.WriteLine(ex); }
 
         // ---------- Батарея ----------
-        if (Battery() is { } bat) list.Add(bat);
+        try
+        {
+            if (Battery() is { } bat) list.Add(bat);
+        }
+        catch (Exception ex) { Debug.WriteLine(ex); }
     }
 
     // ---------- Загрузка процессора и память (mach) ----------
