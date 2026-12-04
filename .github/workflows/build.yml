@@ -73,6 +73,16 @@ jobs:
           -p:DebugType=none
           -o out/linux
 
+      - name: Smoke test (Xvfb, 20 секунд)
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -qq xvfb >/dev/null
+          xvfb-run -a ./out/linux/ProLootTester > smoke.log 2>&1 &
+          sleep 25
+          if pgrep -f out/linux/ProLootTester >/dev/null; then echo "SMOKE OK: still running"; pkill -f out/linux/ProLootTester; else echo "SMOKE FAIL: exited"; fi
+          echo "----- output -----"; tail -80 smoke.log
+          echo "----- crash.log -----"; tail -80 ~/.config/ProLootTester/crash.log 2>/dev/null || true
+
       - name: Build tar.gz and AppImage
         run: |
           set -e
@@ -122,6 +132,18 @@ jobs:
           -c Release -r ${{ matrix.rid }} --self-contained true
           -p:DebugType=none
           -o out/mac
+
+      - name: Smoke test (запуск на 20 секунд)
+        if: matrix.rid == 'osx-arm64'
+        continue-on-error: true
+        run: |
+          ./out/mac/ProLootTester > smoke.log 2>&1 &
+          pid=$!
+          sleep 20
+          if kill -0 $pid 2>/dev/null; then echo "SMOKE OK: still running"; kill $pid; else echo "SMOKE FAIL: exited"; fi
+          echo "----- output -----"; cat smoke.log | tail -80
+          echo "----- crash.log -----"; cat "$HOME/Library/Application Support/ProLootTester/crash.log" 2>/dev/null | tail -80 || true
+          ls -1 ~/Library/Logs/DiagnosticReports 2>/dev/null | tail -5 || true
 
       - name: Build .app bundle
         run: |

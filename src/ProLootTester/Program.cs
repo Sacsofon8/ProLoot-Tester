@@ -1,19 +1,54 @@
 using Avalonia;
+using Avalonia.Threading;
 using ProLootTester.Localization;
 
 namespace ProLootTester;
 
 internal static class Program
 {
+    /// <summary>Журнал сбоев: %AppData%\ProLootTester (Windows), ~/.config/ProLootTester (Linux), ~/Library/Application Support/ProLootTester (macOS).</summary>
+    public static string CrashLog => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ProLootTester", "crash.log");
+
+    public static void Log(string where, Exception ex)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CrashLog)!);
+            File.AppendAllText(CrashLog, $"[{DateTime.Now:O}] {where} · {Environment.OSVersion} · {System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier}\n{ex}\n\n");
+            Console.Error.WriteLine($"{where}: {ex}");
+        }
+        catch { /* ignore */ }
+    }
+
     [STAThread]
     public static void Main(string[] args)
     {
-        Loc.Init();
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception ex) Log("unhandled", ex); };
+        TaskScheduler.UnobservedTaskException += (_, e) => { Log("task", e.Exception); e.SetObserved(); };
+        try
+        {
+            Loc.Init();
+            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception ex)
+        {
+            Log("startup", ex);
+            throw;
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            .AfterSetup(_ =>
+            {
+                // Ошибка в одном разделе не должна закрывать всю программу
+                Dispatcher.UIThread.UnhandledException += (_, e) =>
+                {
+                    Log("ui", e.Exception);
+                    e.Handled = true;
+                };
+            })
             .LogToTrace();
 }
