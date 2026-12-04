@@ -149,6 +149,10 @@ jobs:
           iconutil -c icns icon.iconset -o "$app/Contents/Resources/proloot.icns"
           chmod +x "$app/Contents/MacOS/ProLootTester"
           codesign --force --deep -s - "$app"
+          echo "----- диагностика запуска -----"
+          file "$app/Contents/MacOS/ProLootTester"; ls -la "$app/Contents/MacOS" | head -5
+          PROLOOT_SERVICETEST=1 ./out/mac/ProLootTester > direct.log 2>&1; echo "direct rc=$?"; head -c 3000 direct.log
+          COREHOST_TRACE=1 COREHOST_TRACE_VERBOSITY=2 PROLOOT_SERVICETEST=1 "$app/Contents/MacOS/ProLootTester" > trace.log 2>&1; echo "bundle rc=$?"; tail -c 3000 trace.log
           echo "----- self-test (.app) -----"
           rm -f "$HOME/Library/Application Support/ProLootTester/crash.log"
           set +e
