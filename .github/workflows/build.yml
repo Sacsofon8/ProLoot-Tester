@@ -26,6 +26,22 @@ jobs:
           -p:DebugType=none
           -o out
 
+      - name: Self-test (Windows)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          foreach ($mode in @("PROLOOT_SERVICETEST", "PROLOOT_SELFTEST")) {
+            $env:PROLOOT_SERVICETEST = ""; $env:PROLOOT_SELFTEST = ""
+            Set-Item "env:$mode" "1"
+            $p = Start-Process out\ProLootTester.exe -PassThru -RedirectStandardOutput "$mode.log" -RedirectStandardError "$mode.err"
+            if (-not $p.WaitForExit(240000)) { $p.Kill(); "timeout" }
+            "----- $mode (exit $($p.ExitCode)) -----"
+            Get-Content "$mode.log" -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Length -gt 400) { $_.Substring(0,400) } else { $_ } } | Select-Object -First 80
+            Get-Content "$mode.err" -ErrorAction SilentlyContinue | Select-Object -First 30
+          }
+          $crash = "$env:APPDATA\ProLootTester\crash.log"
+          if (Test-Path $crash) { "----- crash.log -----"; Get-Content $crash | Select-Object -First 60 }
+
       - uses: actions/upload-artifact@v4
         with:
           name: ProLootTester-win-x64
