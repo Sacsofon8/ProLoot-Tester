@@ -34,6 +34,7 @@ public static class Palette
         ['\uE7F6'] = "🎧", ['\uE7F8'] = "💻", ['\uE838'] = "📂", ['\uE83F'] = "🔋", ['\uE896'] = "⬇", ['\uE8A5'] = "📄",
         ['\uE8A7'] = "↗", ['\uE8BD'] = "💬", ['\uE8C8'] = "⧉", ['\uE916'] = "⏱", ['\uE945'] = "⚡", ['\uE950'] = "▦",
         ['\uE9D9'] = "📈", ['\uE9F5'] = "⚙", ['\uE9F9'] = "📋", ['\uEC4A'] = "🚀", ['\uEDA2'] = "💽", ['\uEEA1'] = "▤",
+        ['\uE962'] = "🖱", ['\uE7C9'] = "☝", ['\uEDC6'] = "✎", ['\uE7FC'] = "🎮", ['\uE70F'] = "✎", ['\uE7C0'] = "📏", ['\uEFA5'] = "▭",
     };
 
     /// <summary>Значок для текущей ОС: в Windows — как есть, в Linux и macOS — символ Юникода.</summary>
@@ -66,4 +67,8 @@ public static class Glyphs
     public const string Computer = "";
     public const string Refresh = "";
     public const string Copy = "";
+    public const string Mouse = "";
+    public const string Touch = "";
+    public const string Pen = "";
+    public const string Gamepad = "";
 }

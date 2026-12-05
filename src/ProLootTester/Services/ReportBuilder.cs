@@ -18,6 +18,7 @@ public static class ReportBuilder
     [
         ("display.colors", "TestColors"), ("display.gradients", "TestGradients"), ("display.motion", "TestMotion"),
         ("keyboard", "NavKeyboard"), ("audio.speakers", "ChkSpeakers"), ("audio.mic", "ChkMic"), ("cameras", "NavCameras"),
+        ("mouse", "NavMouse"), ("touchpad", "ChkTouchpad"), ("touchscreen", "ChkTouchscreen"), ("pen", "ChkPen"), ("gamepad", "NavGamepad"),
     ];
 
     public static string DefaultFileName()
@@ -200,6 +201,14 @@ public static class ReportBuilder
             sb.Append("</div></section>");
         }
 
+        // Устройства ввода
+        if (Input.InputResults.Any)
+        {
+            sb.Append("<section><h2>").Append(E(Loc.T("RepInput"))).Append("</h2><div class=\"card\"><table>");
+            foreach (var (label, value) in InputRows()) Row(sb, label, value);
+            sb.Append("</table></div></section>");
+        }
+
         // Ручные проверки
         sb.Append("<section><h2>").Append(E(Loc.T("RepChecks"))).Append("</h2><div class=\"card\"><table>");
         foreach (var (id, key) in Checks)
@@ -248,6 +257,7 @@ public static class ReportBuilder
             ["stress_interrupted"] = StressResults.Interrupted is { } it ? new JsonObject { ["mode"] = it.Mode, ["started_at"] = it.At.ToString("O") } : null,
             ["battery"] = battery.Present ? JsonSerializer.SerializeToNode(battery) : null,
             ["battery_test"] = batteryRun != null ? JsonSerializer.SerializeToNode(batteryRun) : null,
+            ["input"] = Input.InputResults.Any ? new JsonObject(InputRows().Select(r => new KeyValuePair<string, JsonNode?>(r.Label, r.Value))) : null,
             ["checks"] = new JsonObject(Checks.Select(k => new KeyValuePair<string, JsonNode?>(k.Id, TestResults.Get(k.Id) switch
             {
                 TestOutcome.Passed => "passed", TestOutcome.Failed => "failed", _ => "not_run",
@@ -328,4 +338,41 @@ public static class ReportBuilder
         footer{margin-top:40px;color:#7d7689;font-size:12px;text-align:center}
         @media print{body{background:#fff;color:#000}header,.card,details{background:#fff;border-color:#ccc}td:first-child,.meta,.lead{color:#333}h3,h1{color:#000}details{display:none}}
         """;
+
+    /// <summary>Замеры мыши, тачпада, сенсорного экрана, пера и геймпада.</summary>
+    private static List<(string Label, string Value)> InputRows()
+    {
+        var r = Input.InputResults.Clicks;
+        var rows = new List<(string, string)>();
+        string hz = Loc.T("UnitHz");
+        if (r.Count > 0)
+            rows.Add((Loc.T("NavMouse"), string.Join(", ", r.Select(kv => $"{Loc.T("MouseBtn_" + kv.Key)}: {kv.Value}"))));
+        if (r.Count > 0) rows.Add((Loc.T("MouseChatter"), Input.InputResults.Chatter.ToString()));
+        if (Input.InputResults.DoubleClicks > 0) rows.Add((Loc.T("MouseDoubleClicks"), Input.InputResults.DoubleClicks.ToString()));
+        if (Input.InputResults.WheelUp + Input.InputResults.WheelDown > 0)
+            rows.Add((Loc.T("MouseWheelTitle"), $"↑ {Input.InputResults.WheelUp} · ↓ {Input.InputResults.WheelDown} · {Loc.T("MouseWheelRev")}: {Input.InputResults.WheelReversals}"));
+        if (Input.InputResults.PollPeakHz is double ph)
+            rows.Add((Loc.T("MouseRatePeak"), $"{Input.InputResults.PollTypicalHz ?? ph:0} {hz} (max {ph:0} {hz})"));
+        if (Input.InputResults.MaxSpeed is double ms)
+            rows.Add((Loc.T("MouseSpeedPeak"), Input.InputResults.MaxSpeedInIps ? $"{ms:0} IPS" : $"{ms:0} px/s"));
+        if (Input.InputResults.MaxSpeed != null)
+            rows.Add((Loc.T("MouseSpinOuts"), Input.InputResults.SpinOuts.ToString() +
+                (Input.InputResults.SpinOutSpeed is double sp ? (Input.InputResults.MaxSpeedInIps ? $" ({sp:0} IPS)" : $" ({sp:0} px/s)") : "")));
+        if (Input.InputResults.JitterEvents is int j) rows.Add((Loc.T("MouseLinesTitle"), j.ToString()));
+        if (Input.InputResults.DpiMeasured is double dpi)
+            rows.Add((Loc.T("MouseDpiTitle"), $"{dpi:0} / {Input.InputResults.DpiClaimed:0} DPI"));
+        if (Input.InputResults.TouchpadGestures.Count > 0)
+            rows.Add((Loc.T("TouchpadTitle"), string.Join(", ", Input.InputResults.TouchpadGestures.Select(g => Loc.T("Gesture_" + g)))));
+        if (Input.InputResults.TouchCoveragePct is double cov) rows.Add((Loc.T("TouchCoverage"), $"{cov:0.#} %"));
+        if (Input.InputResults.TouchMaxPoints > 0) rows.Add((Loc.T("TouchMulti"), Input.InputResults.TouchMaxPoints.ToString()));
+        if (Input.InputResults.TouchAccuracyPx is double acc) rows.Add((Loc.T("TouchAccuracy"), $"{acc:0.0} px"));
+        if (Input.InputResults.PenSeen) rows.Add((Loc.T("PenTest"), $"{Input.InputResults.PenMaxPressure * 100:0} %"));
+        if (Input.InputResults.GamepadName is string pad)
+        {
+            rows.Add((Loc.T("NavGamepad"), $"{pad} · {Input.InputResults.GamepadButtonsTested}/{Input.InputResults.GamepadButtonsTotal}"));
+            if (Input.InputResults.LeftDrift is double ld)
+                rows.Add((Loc.T("PadSticks"), string.Format(Loc.T("PadDriftFmt"), ld, Input.InputResults.RightDrift ?? 0)));
+        }
+        return rows;
+    }
 }

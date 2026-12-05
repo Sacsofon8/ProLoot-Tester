@@ -67,6 +67,9 @@ internal static class ServiceTest
         });
         if (AudioEngine.Supported)
             Step("audio", () => $"out=[{string.Join("; ", AudioEngine.Devices(false).Select(d => d.Name))}] in=[{string.Join("; ", AudioEngine.Devices(true).Select(d => d.Name))}]");
+        Step("sdl", () => Services.Input.Sdl.EnsureInit()
+            ? $"init ok, joysticks={Services.Input.Sdl.SDL_NumJoysticks()}"
+            : throw new Exception(Services.Input.Sdl.InitError));
         if (OperatingSystem.IsMacOS())
         {
             Step("camera", () => string.Join("; ", Services.Platform.Mac.MacCamera.List().Select(c => $"{c.Name} ({c.Modes.Count} modes)")));

@@ -10,7 +10,7 @@
     <RootNamespace>ProLootTester</RootNamespace>
     <Product>ProLoot Tester</Product>
     <Company>ProLoot</Company>
-    <Version>0.12.2</Version>
+    <Version>0.13.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
@@ -31,6 +31,8 @@
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="FlashCap" Version="1.14.0" />
+    <!-- Только ради нативной SDL2 (геймпады) для win/linux/osx; привязки свои — Services/Input/Sdl.cs -->
+    <PackageReference Include="Silk.NET.SDL" Version="2.22.0" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
     <!-- Закрывает CVE-2026-39959 в зависимости Avalonia (DBus, используется только на Linux) -->

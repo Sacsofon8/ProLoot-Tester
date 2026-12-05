@@ -50,7 +50,7 @@ public static class Loc
 
     public static string T(string key)
     {
-        if (!Strings.TryGetValue(key, out var s)) return key;
+        if (!Strings.TryGetValue(key, out var s) && !LocInput.Strings.TryGetValue(key, out s)) return key;
         return Lang switch { "en" => s.En, "kk" => s.Kk, _ => s.Ru };
     }
 

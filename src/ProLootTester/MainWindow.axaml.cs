@@ -31,6 +31,9 @@ public partial class MainWindow : Window
             new("NavStorage", Glyphs.Storage, () => new StoragePage()),
             new("NavDisplay", Glyphs.Display, () => new DisplayPage()),
             new("NavKeyboard", Glyphs.Keyboard, () => new KeyboardPage()),
+            new("NavMouse", Glyphs.Mouse, () => new MousePage()),
+            new("NavTouch", Glyphs.Touch, () => new TouchPage()),
+            new("NavGamepad", Glyphs.Gamepad, () => new GamepadPage()),
             new("NavAudio", Glyphs.Audio, () => AudioEngine.Supported
                 ? new AudioPage() : new PlaceholderPage("NavAudio", Glyphs.Audio, "OnlyWindowsText", "OnlyWindowsTitle")),
             new("NavCameras", Glyphs.Camera, () => OperatingSystem.IsMacOS() ? new MacCameraPage() : new CameraPage()),
