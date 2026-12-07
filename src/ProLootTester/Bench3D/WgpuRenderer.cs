@@ -66,13 +66,13 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         var ctx = NativeContext.Load("wgpu_native");
         _w = new WebGPU(ctx);
         _ext = new Wgpu(ctx);
-        BenchHost.Trace("wgpu loaded");
+        BenchHost.Trace($"wgpu loaded {_ext.GetVersion():X} fxc={(int)Dx12Compiler.Fxc} dxc={(int)Dx12Compiler.Dxc}");
 
         var extras = new InstanceExtras
         {
             Chain = new ChainedStruct { SType = (SType)NativeSType.STypeInstanceExtras },
             Backends = api switch { GfxApi.D3D12 => InstanceBackend.DX12, GfxApi.Metal => InstanceBackend.Metal, _ => InstanceBackend.Vulkan },
-            Dx12ShaderCompiler = Dx12Compiler.Fxc,
+            Dx12ShaderCompiler = Dx12Compiler.Undefined, // wgpu сам выберет FXC
         };
         var idesc = new InstanceDescriptor { NextInChain = (ChainedStruct*)&extras };
         _instance = _w.CreateInstance(&idesc);
