@@ -46,6 +46,7 @@ jobs:
         with:
           name: ProLootTester-win-x64
           path: out/ProLootTester.exe
+          retention-days: 14
           if-no-files-found: error
 
       - name: Install Inno Setup
@@ -68,6 +69,7 @@ jobs:
         with:
           name: ProLootTester-Setup
           path: out/installer/*
+          retention-days: 14
           if-no-files-found: error
 
   linux:
@@ -128,6 +130,7 @@ jobs:
         with:
           name: ProLootTester-Linux
           path: dist/*
+          retention-days: 14
           if-no-files-found: error
 
   macos:
@@ -190,4 +193,5 @@ jobs:
         with:
           name: ProLootTester-macOS-${{ matrix.rid }}
           path: dist/*
+          retention-days: 14
           if-no-files-found: error
