@@ -123,12 +123,12 @@ public sealed class OverlayPainter : IDisposable
         y += S(40);
         var fpsText = fps >= 100 ? fps.ToString("0", CultureInfo.InvariantCulture) : fps.ToString("0.0", CultureInfo.InvariantCulture);
         canvas.DrawText(fpsText, x, y, big, accent);
-        float fw = big.MeasureText(fpsText);
+        float fw = Measure(big, fpsText);
         canvas.DrawText("FPS", x + fw + S(6), y, bold, label);
         var ms = frameMs.ToString("0.0", CultureInfo.InvariantCulture) + L(" мс", " ms");
-        canvas.DrawText(ms, right - normal.MeasureText(ms), y - S(18), normal, value);
+        canvas.DrawText(ms, right - Measure(normal, ms), y - S(18), normal, value);
         var lowText = "1% low " + low1.ToString(low1 >= 100 ? "0" : "0.0", CultureInfo.InvariantCulture);
-        canvas.DrawText(lowText, right - small.MeasureText(lowText), y, small, label);
+        canvas.DrawText(lowText, right - Measure(small, lowText), y, small, label);
 
         // График времени кадра: всплески видны сразу
         y += S(10);
@@ -157,7 +157,7 @@ public sealed class OverlayPainter : IDisposable
             y += S(22);
             canvas.DrawText(name, x, y, normal, label);
             var t = text ?? "—";
-            canvas.DrawText(t, right - bold.MeasureText(t), y, bold, color ?? value);
+            canvas.DrawText(t, right - Measure(bold, t), y, bold, color ?? value);
         }
         static string? N(float? v, string fmt, string unit) => v is float f ? f.ToString(fmt, CultureInfo.InvariantCulture) + unit : null;
         SKPaint? Hot(float? t, float warn, float bad) => t is float f ? (f >= bad ? Red : f >= warn ? Yellow : null) : null;
@@ -174,6 +174,12 @@ public sealed class OverlayPainter : IDisposable
         Row(L("Частота ядра", "Core clock"), N(s?.Clock, "0", L(" МГц", " MHz")));
 
         return _bmp.Bytes;
+    }
+
+    private static float Measure(SKFont font, string text)
+    {
+        using var p = new SKPaint { Typeface = font.Typeface, TextSize = font.Size };
+        return p.MeasureText(text);
     }
 
     private static readonly SKPaint Yellow = new() { Color = new SKColor(255, 200, 60), IsAntialias = true };
