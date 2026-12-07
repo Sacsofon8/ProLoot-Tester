@@ -8,7 +8,9 @@ public sealed record LiveSnapshot(
     float? GpuTemp, float? GpuPower, float? GpuClock, float? GpuLoad,
     float? BatteryRateW, float? BatteryRemainingMWh, float? BatteryLevel,
     float? V12 = null, float? V5 = null, float? V33 = null,
-    float? SystemW = null, float? AdapterW = null)
+    float? SystemW = null, float? AdapterW = null,
+    float? GpuHotSpot = null, float? GpuMemTemp = null, float? GpuMemUsedMb = null, float? GpuMemTotalMb = null,
+    float? GpuMemClock = null, float? GpuFanRpm = null)
 {
     /// <summary>Линии блока питания с датчиков материнской платы (только правдоподобные значения).</summary>
     private static float? Rail(List<SensorReading> volts, Func<string, bool> match, float min, float max) =>
@@ -53,6 +55,18 @@ public sealed record LiveSnapshot(
         var gpuLoad = gs.Where(s => s.Type == SensorType.Load && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
                         .Select(s => s.Value).Max();
 
+        // Горячая точка, память, видеопамять (имена датчиков NVIDIA/AMD/Intel в LibreHardwareMonitor)
+        bool Has(SensorReading s, string part) => s.Name.Contains(part, StringComparison.OrdinalIgnoreCase);
+        var hotSpot = gs.Where(s => s.Type == SensorType.Temperature && Has(s, "Hot Spot") && !SensorNames.IsThreshold(s.Name)).Select(s => s.Value).Max();
+        var memTemp = gs.Where(s => s.Type == SensorType.Temperature && Has(s, "Memory") && !SensorNames.IsThreshold(s.Name)).Select(s => s.Value).Max();
+        var memUsed = gs.Where(s => s.Type == SensorType.SmallData && Has(s, "GPU Memory Used")).Select(s => s.Value).FirstOrDefault()
+                      ?? gs.Where(s => s.Type == SensorType.SmallData && Has(s, "Dedicated Memory Used")).Select(s => s.Value).FirstOrDefault()
+                      ?? gs.Where(s => s.Type == SensorType.SmallData && Has(s, "Memory Used")).Select(s => s.Value).FirstOrDefault();
+        var memTotal = gs.Where(s => s.Type == SensorType.SmallData && Has(s, "GPU Memory Total")).Select(s => s.Value).FirstOrDefault()
+                       ?? gs.Where(s => s.Type == SensorType.SmallData && Has(s, "Dedicated Memory Total")).Select(s => s.Value).FirstOrDefault();
+        var memClock = gs.Where(s => s.Type == SensorType.Clock && Has(s, "Memory")).Select(s => s.Value).Max();
+        var fan = gs.Where(s => s.Type == SensorType.Fan).Select(s => s.Value).Max();
+
         // Батарея: мощность разряда (Вт) и остаток энергии (мВт·ч)
         var bat = data.Where(h => h.Type == HardwareType.Battery).SelectMany(h => h.Sensors).Where(s => s.Value != null).ToList();
         var rate = bat.Where(s => s.Type == SensorType.Power && s.Name.Contains("Discharge", StringComparison.OrdinalIgnoreCase))
@@ -76,6 +90,7 @@ public sealed record LiveSnapshot(
         var adapterW = board.Where(s => s.Name == "DC In").Select(s => s.Value).FirstOrDefault();
 
         return new LiveSnapshot(cpuTemp, cpuPower, cpuClock, cpuLoad, gpuTemp, gpuPower, gpuClock, gpuLoad,
-            rate > 0 ? rate : null, remaining > 0 ? remaining : null, level, v12, v5, v33, systemW, adapterW);
+            rate > 0 ? rate : null, remaining > 0 ? remaining : null, level, v12, v5, v33, systemW, adapterW,
+            hotSpot, memTemp, memUsed, memTotal, memClock, fan);
     }
 }

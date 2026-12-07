@@ -47,9 +47,14 @@ internal sealed unsafe class D3D12Renderer : IRenderer
     private ID3D12Resource _instances = null!, _lights = null!;
     private readonly ID3D12Resource[] _tex = new ID3D12Resource[3];
     private DrawGroup[] _groups = [];
+    private ID3D12Resource? _overlay;
+    private readonly ID3D12Resource?[] _overlayUpload = new ID3D12Resource?[FramesInFlight];
+    private PlacedSubresourceFootPrint _overlayLayout;
+    private int _overlayW, _overlayH;
+    private byte[]? _overlayPending;
 
-    // Слоты в куче дескрипторов шейдеров: 0 экземпляры, 1 источники света, 2–4 текстуры, 5 тени, 6 HDR
-    private const int SrvShadow = 5, SrvHdr = 6;
+    // Слоты в куче дескрипторов шейдеров: 0 экземпляры, 1 источники света, 2–4 текстуры, 5 тени, 6 HDR, 7 панель показателей
+    private const int SrvShadow = 5, SrvHdr = 6, SrvOverlay = 7;
     // Цели: 0–2 буферы окна, 3 HDR, 4 снимок; глубина: 0 сцена, 1 тени
     private const int RtvHdr = 3, RtvShot = 4;
 
@@ -190,7 +195,7 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         var post = new RootSignatureDescription1(RootSignatureFlags.None,
         [
             new RootParameter1(RootParameterType.ConstantBufferView, new RootDescriptor1(0, 0), ShaderVisibility.All),
-            new RootParameter1(new RootDescriptorTable1([new DescriptorRange1(DescriptorRangeType.ShaderResourceView, 1, 0, flags: DescriptorRangeFlags.DataVolatile)]), ShaderVisibility.Pixel),
+            new RootParameter1(new RootDescriptorTable1([new DescriptorRange1(DescriptorRangeType.ShaderResourceView, 2, 0, flags: DescriptorRangeFlags.DataVolatile)]), ShaderVisibility.Pixel),
         ], [linear]);
         var vp = new VersionedRootSignatureDescription(post);
         _rootPost = _dev.CreateRootSignature(vp);
@@ -244,6 +249,46 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         _psoPostShot = _dev.CreateGraphicsPipelineState(Desc(_rootPost, vsPost, psPost, empty, raster, noDepth, [Format.R8G8B8A8_UNorm], Format.Unknown));
     }
 
+    // ------------------------------------------------------------------ панель показателей
+
+    public void ConfigureOverlay(int width, int height)
+    {
+        _overlayW = width;
+        _overlayH = height;
+        var desc = ResourceDescription.Texture2D(Format.R8G8B8A8_UNorm, (uint)width, (uint)height, 1, 1);
+        _overlay = _dev.CreateCommittedResource(HeapType.Default, desc, ResourceStates.PixelShaderResource);
+        var layouts = new PlacedSubresourceFootPrint[1];
+        _dev.GetCopyableFootprints(desc, 0, 1, 0, layouts, new uint[1], new ulong[1], out ulong total);
+        _overlayLayout = layouts[0];
+        for (int i = 0; i < FramesInFlight; i++)
+            _overlayUpload[i] = _dev.CreateCommittedResource(HeapType.Upload, ResourceDescription.Buffer(total), ResourceStates.GenericRead);
+        _dev.CreateShaderResourceView(_overlay, null, Srv(SrvOverlay));
+        // Сразу прозрачная
+        _overlayPending = new byte[width * height * 4];
+    }
+
+    public void UpdateOverlay(byte[] rgba)
+    {
+        if (_overlay != null && rgba.Length >= _overlayW * _overlayH * 4) _overlayPending = rgba;
+    }
+
+    private void CopyOverlay(int frame)
+    {
+        if (_overlayPending is not { } data || _overlay == null) return;
+        _overlayPending = null;
+        var up = _overlayUpload[frame]!;
+        var dst = up.Map<byte>(0);
+        long pitch = (long)_overlayLayout.Footprint.RowPitch;
+        int row = _overlayW * 4;
+        fixed (byte* src = data)
+            for (int y = 0; y < _overlayH; y++)
+                System.Buffer.MemoryCopy(src + y * row, dst + (long)_overlayLayout.Offset + y * pitch, row, row);
+        up.Unmap(0);
+        _list.ResourceBarrierTransition(_overlay, ResourceStates.PixelShaderResource, ResourceStates.CopyDest);
+        _list.CopyTextureRegion(new TextureCopyLocation(_overlay, 0), 0, 0, 0, new TextureCopyLocation(up, _overlayLayout), null);
+        _list.ResourceBarrierTransition(_overlay, ResourceStates.CopyDest, ResourceStates.PixelShaderResource);
+    }
+
     // ------------------------------------------------------------------ загрузка
 
     private void WaitIdle()
@@ -275,6 +320,7 @@ internal sealed unsafe class D3D12Renderer : IRenderer
 
     public void Upload(Scene scene)
     {
+        if (_overlay == null) ConfigureOverlay(1, 1);
         var staging = new List<ID3D12Resource>();
         _alloc[0].Reset();
         _list.Reset(_alloc[0], null);
@@ -422,6 +468,7 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         _alloc[f].Reset();
         _list.Reset(_alloc[f], null);
         WriteConstants(f, frame);
+        CopyOverlay(f);
 
         int bb = (int)_swap.CurrentBackBufferIndex;
         _list.ResourceBarrierTransition(_back[bb], ResourceStates.Present, ResourceStates.RenderTarget);
@@ -454,6 +501,7 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         WriteConstants(FramesInFlight, f);
         _alloc[0].Reset();
         _list.Reset(_alloc[0], null);
+        CopyOverlay(0);
         Record(FramesInFlight, Rtv(RtvShot), width, height, _psoPostShot);
         _list.ResourceBarrierTransition(tex, ResourceStates.RenderTarget, ResourceStates.CopySource);
         _list.CopyTextureRegion(new TextureCopyLocation(readback, layouts[0]), 0, 0, 0, new TextureCopyLocation(tex, 0), null);
@@ -475,6 +523,8 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         try { if (_queue != null && _fence != null) WaitIdle(); } catch { /* устройство могло быть потеряно */ }
         foreach (var m in _meshes) { m.Vb.Dispose(); m.Ib.Dispose(); }
         foreach (var t in _tex) t?.Dispose();
+        foreach (var u in _overlayUpload) u?.Dispose();
+        _overlay?.Dispose();
         foreach (var b in _back) b?.Dispose();
         foreach (var a in _alloc) a?.Dispose();
         IDisposable?[] all =

@@ -8,7 +8,7 @@ internal static class ShadersHlsl
         {
             float4 VP[4]; float4 SVP[4]; float4 IVP[4];
             float4 CamPos; float4 SunDir; float4 SunColor; float4 SkyColor; float4 HorizonColor;
-            float4 Fog; float4 Params; float4 Screen; float4 Output;
+            float4 Fog; float4 Params; float4 Screen; float4 Output; float4 OverlayRect;
         };
         cbuffer Draw : register(b1) { uint4 DrawInfo; };
 
@@ -208,6 +208,7 @@ internal static class ShadersHlsl
 
     public const string Post = Common + """
         Texture2D<float4> Hdr : register(t0);
+        Texture2D<float4> OverlayTex : register(t1);
         SamplerState Lin : register(s0);
         struct PSIn { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
 
@@ -242,7 +243,16 @@ internal static class ShadersHlsl
             c *= 1 - dot(q, q) * 0.55;
             if (Output.z < 0.5) c = pow(c, 1 / 2.2);
             float dither = frac(sin(dot(i.pos.xy, float2(12.9898, 78.233))) * 43758.5453) / 255;
-            return float4(c + dither, 1);
+            c += dither;
+            // Панель показателей (текстура с предумноженной прозрачностью, цвета уже в sRGB)
+            if (all(i.pos.xy >= OverlayRect.xy) && all(i.pos.xy < OverlayRect.zw))
+            {
+                float4 o = OverlayTex.SampleLevel(Lin, (i.pos.xy - OverlayRect.xy) / (OverlayRect.zw - OverlayRect.xy), 0);
+                // Для sRGB-вывода c линейный, поэтому и панель переводим в линейные значения
+                float3 orgb = Output.z < 0.5 ? o.rgb : pow(max(o.rgb, 0), 2.2);
+                c = c * (1 - o.a) + orgb;
+            }
+            return float4(c, 1);
         }
         """;
 }

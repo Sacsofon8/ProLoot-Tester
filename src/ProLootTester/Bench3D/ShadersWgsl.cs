@@ -7,7 +7,7 @@ internal static class ShadersWgsl
         struct Frame {
             vp: array<vec4<f32>, 4>, svp: array<vec4<f32>, 4>, ivp: array<vec4<f32>, 4>,
             camPos: vec4<f32>, sunDir: vec4<f32>, sunColor: vec4<f32>, skyColor: vec4<f32>, horizonColor: vec4<f32>,
-            fog: vec4<f32>, params: vec4<f32>, screen: vec4<f32>, output: vec4<f32>,
+            fog: vec4<f32>, params: vec4<f32>, screen: vec4<f32>, output: vec4<f32>, overlay: vec4<f32>,
         };
         struct Instance { r0: vec4<f32>, r1: vec4<f32>, r2: vec4<f32>, extra: vec4<f32>, tint: vec4<f32>, };
         struct Light { posRadius: vec4<f32>, color: vec4<f32>, };
@@ -231,6 +231,7 @@ internal static class ShadersWgsl
     public const string Post = Common + """
         @group(0) @binding(1) var hdr: texture_2d<f32>;
         @group(0) @binding(2) var lin: sampler;
+        @group(0) @binding(3) var overlayTex: texture_2d<f32>;
         struct FullOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, };
 
         @vertex
@@ -264,7 +265,18 @@ internal static class ShadersWgsl
             c = c * (1.0 - dot(q, q) * 0.55);
             if (F.output.z < 0.5) { c = pow(c, vec3<f32>(1.0 / 2.2)); }
             let dither = fract(sin(dot(i.pos.xy, vec2<f32>(12.9898, 78.233))) * 43758.5453) / 255.0;
-            return vec4<f32>(c + vec3<f32>(dither), 1.0);
+            c = c + vec3<f32>(dither);
+            // Панель показателей (как в HLSL)
+            let r = F.overlay;
+            let ouv = (i.pos.xy - r.xy) / max(r.zw - r.xy, vec2<f32>(1.0));
+            let o = textureSampleLevel(overlayTex, lin, ouv, 0.0);
+            let inside = all(i.pos.xy >= r.xy) && all(i.pos.xy < r.zw);
+            if (inside) {
+                var orgb = o.rgb;
+                if (F.output.z >= 0.5) { orgb = pow(max(o.rgb, vec3<f32>(0.0)), vec3<f32>(2.2)); }
+                c = c * (1.0 - o.a) + orgb;
+            }
+            return vec4<f32>(c, 1.0);
         }
         """;
 }

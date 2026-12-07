@@ -50,8 +50,9 @@ jobs:
         continue-on-error: true
         run: |
           New-Item -ItemType Directory -Force shots | Out-Null
+          Set-Content -Path sensors.json -Value '{"load":97,"vram_used":9830,"vram_total":16384,"temp":67,"hotspot":81,"mem_temp":74,"power":312,"clock":2730}' -Encoding ascii
           foreach ($api in @("dx11", "dx12", "vulkan")) {
-            $p = Start-Process out\ProLootTester.exe -ArgumentList "--bench3d --api $api --preset 1080p-medium --windowed --size 1280x720 --frames 24 --software --screenshot shots\win-$api.png --out shots\win-$api.json" -PassThru -RedirectStandardError "shots\win-$api.err" -RedirectStandardOutput "shots\win-$api.out"
+            $p = Start-Process out\ProLootTester.exe -ArgumentList "--bench3d --api $api --preset 1080p-medium --windowed --size 1280x720 --frames 24 --software --screenshot shots\win-$api.png --out shots\win-$api.json --shot-overlay" -PassThru -RedirectStandardInput sensors.json -RedirectStandardError "shots\win-$api.err" -RedirectStandardOutput "shots\win-$api.out"
             if (-not $p.WaitForExit(600000)) { $p.Kill(); "timeout $api" }
             "----- $api (exit $($p.ExitCode)) -----"
             Get-Content "shots\win-$api.json" -ErrorAction SilentlyContinue | Select-Object -First 40
@@ -145,7 +146,7 @@ jobs:
         run: |
           sudo apt-get update -qq >/dev/null; sudo apt-get install -y -qq mesa-vulkan-drivers >/dev/null || echo "apt failed"
           mkdir -p shots
-          timeout 600 xvfb-run -a -s "-screen 0 1920x1080x24" ./out/linux/ProLootTester --bench3d --api vulkan --preset 1080p-medium --windowed --size 1280x720 --frames 24 --software --screenshot shots/linux-vulkan.png --out shots/linux-vulkan.json > bench.log 2>&1; echo "exit code: $?"
+          echo '{"load":97,"vram_used":9830,"vram_total":16384,"temp":67,"hotspot":81,"mem_temp":74,"power":312,"clock":2730}' | timeout 600 xvfb-run -a -s "-screen 0 1920x1080x24" ./out/linux/ProLootTester --bench3d --api vulkan --preset 1080p-medium --windowed --size 1280x720 --frames 24 --software --shot-overlay --screenshot shots/linux-vulkan.png --out shots/linux-vulkan.json > bench.log 2>&1; echo "exit code: $?"
           head -c 4000 shots/linux-vulkan.json 2>/dev/null || tail -40 bench.log
           [ -f shots/linux-vulkan.thumb.png ] && echo "THUMB-linux $(base64 -w0 shots/linux-vulkan.thumb.png)"
 
@@ -244,7 +245,7 @@ jobs:
           ls -1t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i proloot | head -3 | while read f; do echo "== $f"; head -c 4000 ~/Library/Logs/DiagnosticReports/"$f"; done || true
           echo "----- 3D (Metal) -----"
           mkdir -p shots
-          run_limited 600 "$bin" --bench3d --api metal --preset 1080p-medium --windowed --size 1280x720 --frames 24 --software --screenshot "$PWD/shots/mac-${{ matrix.rid }}.png" --out "$PWD/shots/mac-${{ matrix.rid }}.json" > bench.log 2>&1
+          run_limited 600 "$bin" --bench3d --api metal --preset 1080p-medium --windowed --size 1280x720 --frames 24 --software --shot-overlay --screenshot "$PWD/shots/mac-${{ matrix.rid }}.png" --out "$PWD/shots/mac-${{ matrix.rid }}.json" > bench.log 2>&1
           head -c 4000 "shots/mac-${{ matrix.rid }}.json" 2>/dev/null || tail -40 bench.log
           [ -f "shots/mac-${{ matrix.rid }}.thumb.png" ] && echo "THUMB-mac $(base64 -i "shots/mac-${{ matrix.rid }}.thumb.png" | tr -d '\n')"
           set -e

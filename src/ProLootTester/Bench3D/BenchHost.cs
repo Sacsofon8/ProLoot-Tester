@@ -53,6 +53,10 @@ public static unsafe class BenchHost
             renderer = o.Api == GfxApi.D3D11 ? CreateD3D11() : o.Api == GfxApi.D3D12 ? CreateD3D12() : new WgpuRenderer(o.Api);
             renderer.Init(native, outW, outH, o.Preset, o.AllowSoftware);
             Trace("init ok: " + renderer.AdapterName);
+            // Панель показателей в реальном времени
+            OverlayPainter? painter = o.Overlay ? new OverlayPainter(outH, o.Lang) : null;
+            if (painter != null) renderer.ConfigureOverlay(painter.Width, painter.Height);
+            OverlaySensors.StartListening();
             renderer.Upload(scene);
             Trace("upload ok");
             result["adapter"] = renderer.AdapterName;
@@ -66,6 +70,11 @@ public static unsafe class BenchHost
             bool aborted = false;
             var ev = stackalloc byte[64];
             FrameConstants fc = default;
+            double nextOverlay = 0, windowStart = 0, windowMaxMs = 0;
+            int windowFrames = 0;
+            Task<byte[]>? painting = null;
+            float margin = MathF.Round(16 * Math.Clamp(outH / 1080f, 0.75f, 2.5f));
+            var overlayRect = painter != null ? new System.Numerics.Vector4(margin, margin, margin + painter.Width, margin + painter.Height) : default;
             while (true)
             {
                 while (Sdl.SDL_PollEvent(ev) != 0)
@@ -80,21 +89,50 @@ public static unsafe class BenchHost
                 float t = o.MaxFrames is int mf ? frame / (float)Math.Max(1, mf - 1) : (float)(now / o.Duration);
                 if (t > 1) break;
                 fc = scene.Frame(t, (float)now, o.Preset.Width, o.Preset.Height, outW, outH, o.Preset, renderer.OutputSrgb);
+                if (painting is { IsCompleted: true })
+                {
+                    if (painting.IsCompletedSuccessfully) renderer.UpdateOverlay(painting.Result);
+                    painting = null;
+                }
+                if (painter != null && painting == null && now >= nextOverlay)
+                {
+                    // 4 раза в секунду; рисуем в фоне, чтобы не сбивать время кадров
+                    double span = now - windowStart;
+                    double fps = span > 0 && windowFrames > 0 ? windowFrames / span : 0;
+                    var times = frameTimes.ToArray();
+                    var sensors = OverlaySensors.Latest;
+                    painter.PushFrameTime(windowMaxMs);
+                    painting = Task.Run(() => painter.Paint(BenchOptions.ApiName(o.Api), fps, fps > 0 ? 1000 / fps : 0, OnePercentLow(times), sensors));
+                    windowStart = now;
+                    windowFrames = 0;
+                    windowMaxMs = 0;
+                    nextOverlay = now + 0.25;
+                }
+                fc.Overlay = overlayRect;
                 renderer.Render(fc);
                 if (frame == 0) Trace("first frame ok");
                 frame++;
                 double after = clock.Elapsed.TotalSeconds;
                 if (now >= WarmupSeconds || o.MaxFrames != null) frameTimes.Add(after - last);
+                windowMaxMs = Math.Max(windowMaxMs, (after - last) * 1000);
+                windowFrames++;
                 last = after;
                 if (o.MaxFrames is int max && frame >= max) break;
             }
 
+            try { painting?.Wait(); } catch { /* ignore */ }
             result["aborted"] = aborted;
             Stats(result, frameTimes);
             if (o.Screenshot != null)
             {
                 // Снимок — в «характерный» момент маршрута (центр города), а не в последнем кадре
                 var shot = scene.Frame(o.ShotAt, (float)(o.ShotAt * o.Duration), o.Preset.Width, o.Preset.Height, outW, outH, o.Preset, renderer.OutputSrgb);
+                if (o.ShotOverlay && painter != null)
+                {
+                    var avg = frameTimes.Count > 0 ? frameTimes.Count / frameTimes.Sum() : 0;
+                    renderer.UpdateOverlay(painter.Paint(BenchOptions.ApiName(o.Api), avg, avg > 0 ? 1000 / avg : 0, OnePercentLow(frameTimes.ToArray()), OverlaySensors.Latest));
+                    shot.Overlay = overlayRect;
+                }
                 var px = renderer.Screenshot(shot, out var w, out var h);
                 Png.Save(o.Screenshot, px, w, h);
                 // Уменьшенная копия (в 4 раза) — для журнала сборки
@@ -169,6 +207,17 @@ public static unsafe class BenchHost
     }
 
     /// <summary>FPS: средний, минимум и максимум, 1% и 0,1% low, рывки, баллы, график по 0,5 с.</summary>
+    /// <summary>1% low: средний FPS по самому медленному 1% кадров.</summary>
+    private static double OnePercentLow(double[] sorted)
+    {
+        if (sorted.Length < 20) return 0;
+        Array.Sort(sorted);
+        int n = Math.Max(1, sorted.Length / 100);
+        double sum = 0;
+        for (int i = sorted.Length - n; i < sorted.Length; i++) sum += sorted[i];
+        return n / sum;
+    }
+
     private static void Stats(JsonObject r, List<double> times)
     {
         if (times.Count < 2) return;

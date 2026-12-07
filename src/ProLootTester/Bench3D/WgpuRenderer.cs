@@ -352,7 +352,8 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         _postBgl = Layout(
             BufferEntry(0, ShaderStage.Vertex | ShaderStage.Fragment, BufferBindingType.Uniform),
             TextureEntry(1, TextureSampleType.Float, TextureViewDimension.Dimension2D),
-            SamplerEntry(2, SamplerBindingType.Filtering));
+            SamplerEntry(2, SamplerBindingType.Filtering),
+            TextureEntry(3, TextureSampleType.Float, TextureViewDimension.Dimension2D));
 
         if (Environment.GetEnvironmentVariable("PROLOOT_WGPU_PROBE") == "1")
         {
@@ -442,8 +443,32 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         ]);
         _shadowBg = Group(_shadowBgl, [Buf(0, _frameBuf, frameSize), Buf(1, _instBuf, instSize)]);
         _skyBg = Group(_skyBgl, [Buf(0, _frameBuf, frameSize)]);
-        _postBg = Group(_postBgl, [Buf(0, _frameBuf, frameSize), TexE(1, _hdrView), Samp(2, _linear)]);
+        if (_overlayView == null) ConfigureOverlay(1, 1);
+        _postBg = Group(_postBgl, [Buf(0, _frameBuf, frameSize), TexE(1, _hdrView), Samp(2, _linear), TexE(3, _overlayView)]);
         Check();
+    }
+
+    private Texture* _overlayTex;
+    private TextureView* _overlayView;
+    private int _overlayW, _overlayH;
+
+    public void ConfigureOverlay(int width, int height)
+    {
+        _overlayW = width;
+        _overlayH = height;
+        _overlayTex = Tex((uint)width, (uint)height, 1, 1, TextureFormat.Rgba8Unorm, TextureUsage.TextureBinding | TextureUsage.CopyDst);
+        _overlayView = View(_overlayTex, TextureFormat.Rgba8Unorm, TextureViewDimension.Dimension2D, 1, 1);
+        UpdateOverlay(new byte[width * height * 4]);
+    }
+
+    public void UpdateOverlay(byte[] rgba)
+    {
+        if (_overlayTex == null || rgba.Length < _overlayW * _overlayH * 4) return;
+        var dst = new ImageCopyTexture { Texture = _overlayTex, MipLevel = 0, Origin = new Origin3D(0, 0, 0), Aspect = TextureAspect.All };
+        var layout = new TextureDataLayout { Offset = 0, BytesPerRow = (uint)_overlayW * 4, RowsPerImage = (uint)_overlayH };
+        var extent = new Extent3D((uint)_overlayW, (uint)_overlayH, 1);
+        fixed (byte* p = rgba)
+            _w.QueueWriteTexture(_queue, &dst, p, (nuint)(_overlayW * _overlayH * 4), &layout, &extent);
     }
 
     private void DrawGroups(RenderPassEncoder* pass)

@@ -39,6 +39,9 @@ public sealed class BenchOptions
     public float ShotAt = 0.29f;           // момент маршрута для снимка (0..1)
     public string Output = Path.Combine(Path.GetTempPath(), "proloot-bench3d.json");
     public bool AllowSoftware;             // самопроверка без видеокарты (WARP, lavapipe)
+    public bool Overlay = true;            // панель показателей поверх кадра
+    public bool ShotOverlay;               // самопроверка: панель и на снимке
+    public string Lang = "ru";             // язык подписей панели
 
     public static BenchOptions Parse(string[] args)
     {
@@ -71,6 +74,9 @@ public sealed class BenchOptions
                 case "--shot-at": o.ShotAt = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--out": o.Output = Next(); break;
                 case "--software": o.AllowSoftware = true; break;
+                case "--no-overlay": o.Overlay = false; break;
+                case "--shot-overlay": o.ShotOverlay = true; break;
+                case "--lang": o.Lang = Next(); break;
             }
         }
         return o;

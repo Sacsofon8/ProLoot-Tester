@@ -56,6 +56,7 @@ public struct FrameConstants
     public Vector4 Params;       // x — число источников, y — 1/размер карты теней, z — радиус размытия теней, w — выборок теней
     public Vector4 Screen;       // ширина, высота отрисовки, 1/ш, 1/в
     public Vector4 Output;       // ширина, высота вывода, z: 1 — гамму делает сам вывод (sRGB), w — сила свечения
+    public Vector4 Overlay;      // прямоугольник панели показателей в пикселях вывода (x0, y0, x1, y1); пустой — панели нет
 
     public static void SetMatrix(ref Vector4 c0, ref Vector4 c1, ref Vector4 c2, ref Vector4 c3, Matrix4x4 m)
     {

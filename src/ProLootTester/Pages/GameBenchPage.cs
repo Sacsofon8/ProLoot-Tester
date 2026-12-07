@@ -118,24 +118,44 @@ public sealed class GameBenchPage : UserControl
         _start.IsEnabled = false;
         var preset = BenchPreset.All[Math.Max(0, _preset.SelectedIndex)];
         var output = Path.Combine(Path.GetTempPath(), $"proloot-bench3d-{Guid.NewGuid():N}.json");
-        var args = $"--bench3d --api {BenchOptions.ApiArg(_api)} --preset {preset.Id} --out \"{output}\"" + (_windowed.IsChecked == true ? " --windowed --size 1600x900" : "");
+        var args = $"--bench3d --api {BenchOptions.ApiArg(_api)} --preset {preset.Id} --lang {Loc.Lang} --out \"{output}\"" + (_windowed.IsChecked == true ? " --windowed --size 1600x900" : "");
         _status.Text = Loc.T("Game3DRunning");
         _status.Foreground = Palette.Muted;
 
         // Датчики видеокарты во время прогона
-        float? maxTemp = null, maxPower = null, maxClock = null;
-        var sensorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        // и передача их тесту для панели показателей поверх кадра
+        float? maxTemp = null, maxPower = null, maxClock = null, maxHot = null, maxMem = null, maxVram = null;
+        Process? proc = null;
+        bool reading = false;
+        var sensorTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         sensorTimer.Tick += async (_, _) =>
         {
+            if (reading) return;
+            reading = true;
             try
             {
                 var data = await Task.Run(() => SensorService.Instance.Read());
                 var s = LiveSnapshot.From(data);
-                if (s.GpuTemp is float t) maxTemp = Math.Max(maxTemp ?? 0, t);
-                if (s.GpuPower is float p) maxPower = Math.Max(maxPower ?? 0, p);
-                if (s.GpuClock is float c) maxClock = Math.Max(maxClock ?? 0, c);
+                static float? Max(float? a, float? b) => b is float v ? Math.Max(a ?? v, v) : a;
+                maxTemp = Max(maxTemp, s.GpuTemp);
+                maxPower = Max(maxPower, s.GpuPower);
+                maxClock = Max(maxClock, s.GpuClock);
+                maxHot = Max(maxHot, s.GpuHotSpot);
+                maxMem = Max(maxMem, s.GpuMemTemp);
+                maxVram = Max(maxVram, s.GpuMemUsedMb);
+                var line = new OverlaySensors
+                {
+                    Load = s.GpuLoad, VramUsedMb = s.GpuMemUsedMb, VramTotalMb = s.GpuMemTotalMb, Temp = s.GpuTemp, HotSpot = s.GpuHotSpot,
+                    MemTemp = s.GpuMemTemp, Power = s.GpuPower, Clock = s.GpuClock, MemClock = s.GpuMemClock, Fan = s.GpuFanRpm,
+                }.ToJson();
+                if (proc is { HasExited: false })
+                {
+                    await proc.StandardInput.WriteLineAsync(line);
+                    await proc.StandardInput.FlushAsync();
+                }
             }
             catch { /* датчики необязательны */ }
+            finally { reading = false; }
         };
 
         JsonObject? result = null;
@@ -144,8 +164,10 @@ public sealed class GameBenchPage : UserControl
             _ = SensorService.Instance.OpenAsync();
             sensorTimer.Start();
             var exe = Environment.ProcessPath ?? throw new InvalidOperationException("ProcessPath");
-            using var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false })!;
+            using var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, RedirectStandardInput = true })!;
+            proc = p;
             await p.WaitForExitAsync();
+            proc = null;
             if (File.Exists(output)) result = JsonNode.Parse(await File.ReadAllTextAsync(output)) as JsonObject;
         }
         catch (Exception ex)
@@ -172,6 +194,9 @@ public sealed class GameBenchPage : UserControl
         if (maxTemp != null) result["gpu_temp_max"] = Math.Round(maxTemp.Value, 1);
         if (maxPower != null) result["gpu_power_max"] = Math.Round(maxPower.Value, 1);
         if (maxClock != null) result["gpu_clock_max"] = Math.Round(maxClock.Value);
+        if (maxHot != null) result["gpu_hotspot_max"] = Math.Round(maxHot.Value, 1);
+        if (maxMem != null) result["gpu_mem_temp_max"] = Math.Round(maxMem.Value, 1);
+        if (maxVram != null) result["vram_used_max_mb"] = Math.Round(maxVram.Value);
         Game3DResults.Last = result;
         _status.Text = "";
         ShowResult(result);
@@ -229,6 +254,10 @@ public sealed class GameBenchPage : UserControl
         if (r["gpu_temp_max"] != null) sensors.Add(string.Format(Loc.T("Game3DTempFmt"), N(r, "gpu_temp_max", "0")));
         if (r["gpu_power_max"] != null) sensors.Add(string.Format(Loc.T("Game3DPowerFmt"), N(r, "gpu_power_max", "0")));
         if (r["gpu_clock_max"] != null) sensors.Add(string.Format(Loc.T("Game3DClockFmt"), N(r, "gpu_clock_max", "0")));
+        if (r["gpu_hotspot_max"] != null) sensors.Add(string.Format(Loc.T("Game3DHotFmt"), N(r, "gpu_hotspot_max", "0")));
+        if (r["gpu_mem_temp_max"] != null) sensors.Add(string.Format(Loc.T("Game3DMemTempFmt"), N(r, "gpu_mem_temp_max", "0")));
+        if (r["vram_used_max_mb"] is JsonNode vr && double.TryParse(vr.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var vmb))
+            sensors.Add(string.Format(Loc.T("Game3DVramFmt"), (vmb / 1024).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)));
 
         _result.Children.Add(Widgets.CardTitle("Game3DResult", ""));
         _result.Children.Add(head);

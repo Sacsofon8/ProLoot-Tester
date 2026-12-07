@@ -38,6 +38,9 @@ internal sealed unsafe class D3D11Renderer : IRenderer
     private ID3D11Texture2D[] _tex = [];
     private ID3D11ShaderResourceView[] _texSrv = [];
     private DrawGroup[] _groups = [];
+    private ID3D11Texture2D? _overlay;
+    private ID3D11ShaderResourceView? _overlaySrv;
+    private int _overlayW = 1, _overlayH = 1;
 
     public string AdapterName { get; private set; } = "";
     public ulong VideoMemory { get; private set; }
@@ -138,6 +141,22 @@ internal sealed unsafe class D3D11Renderer : IRenderer
     private static ReadOnlyMemory<byte> Compile(string src, string entry, string profile) =>
         Compiler.Compile(src, entry, "bench3d.hlsl", profile, ShaderFlags.OptimizationLevel3);
 
+    public void ConfigureOverlay(int width, int height)
+    {
+        _overlayW = width;
+        _overlayH = height;
+        _overlay?.Dispose();
+        _overlaySrv?.Dispose();
+        _overlay = _dev.CreateTexture2D(new Texture2DDescription(Format.R8G8B8A8_UNorm, (uint)width, (uint)height, 1, 1, BindFlags.ShaderResource));
+        _overlaySrv = _dev.CreateShaderResourceView(_overlay);
+    }
+
+    public void UpdateOverlay(byte[] rgba)
+    {
+        if (_overlay == null || rgba.Length < _overlayW * _overlayH * 4) return;
+        fixed (byte* p = rgba) _ctx.UpdateSubresource(_overlay, 0, null, (IntPtr)p, (uint)(_overlayW * 4), 0);
+    }
+
     private ID3D11Buffer Buffer<T>(T[] data, BindFlags bind, ResourceOptionFlags misc = ResourceOptionFlags.None) where T : unmanaged
     {
         fixed (T* p = data)
@@ -147,6 +166,7 @@ internal sealed unsafe class D3D11Renderer : IRenderer
 
     public void Upload(Scene scene)
     {
+        if (_overlay == null) ConfigureOverlay(1, 1);
         foreach (var m in scene.Meshes)
             _meshes.Add((Buffer(m.Vertices, BindFlags.VertexBuffer), Buffer(m.Indices, BindFlags.IndexBuffer), m.Indices.Length));
         _instances = Buffer(scene.Instances, BindFlags.ShaderResource, ResourceOptionFlags.BufferStructured);
@@ -256,6 +276,7 @@ internal sealed unsafe class D3D11Renderer : IRenderer
         _ctx.PSSetShader(_psPost);
         _ctx.PSSetConstantBuffer(0, _frameCb);
         _ctx.PSSetShaderResource(0, _hdrSrv);
+        _ctx.PSSetShaderResource(1, _overlaySrv!);
         _ctx.PSSetSampler(0, _linear);
         _ctx.Draw(3, 0);
         _ctx.PSSetShaderResource(0, null!);
@@ -292,6 +313,8 @@ internal sealed unsafe class D3D11Renderer : IRenderer
         foreach (var (vb, ib, _) in _meshes) { vb.Dispose(); ib.Dispose(); }
         foreach (var t in _texSrv) t?.Dispose();
         foreach (var t in _tex) t?.Dispose();
+        _overlaySrv?.Dispose();
+        _overlay?.Dispose();
         IDisposable?[] all =
         [
             _instSrv, _instances, _lightSrv, _lights, _hdrRtv, _hdrSrv, _hdr, _depthDsv, _depth, _shadowDsv, _shadowSrv, _shadow,

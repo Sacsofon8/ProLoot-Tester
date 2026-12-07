@@ -19,6 +19,10 @@ public interface IRenderer : IDisposable
     bool OutputSrgb { get; }
 
     void Init(NativeWindow window, int outWidth, int outHeight, BenchPreset preset, bool allowSoftware);
+    /// <summary>Текстура панели показателей (RGBA8, предумноженная прозрачность). Вызывается до Upload.</summary>
+    void ConfigureOverlay(int width, int height);
+    /// <summary>Новое содержимое панели; применяется к следующему кадру.</summary>
+    void UpdateOverlay(byte[] rgba);
     void Upload(Scene scene);
     void Render(in FrameConstants frame);
 
