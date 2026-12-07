@@ -34,6 +34,25 @@ internal static class ShadersWgsl
         }
         """;
 
+    /// <summary>Отдельный модуль только для теней: в нём объявлены лишь используемые привязки
+    /// (DirectX 12 в wgpu падал, когда модуль ссылался на привязки, которых нет в раскладке).</summary>
+    public const string Shadow = Common + """
+        @group(0) @binding(1) var<storage, read> instances: array<Instance>;
+
+        struct VSIn {
+            @location(0) pos: vec3<f32>,
+            @location(1) nrm: vec3<f32>,
+            @location(2) uv: vec2<f32>,
+        };
+
+        @vertex
+        fn vsShadow(v: VSIn, @builtin(instance_index) iid: u32) -> @builtin(position) vec4<f32> {
+            let ins = instances[iid];
+            let h = vec4<f32>(v.pos, 1.0);
+            return clipSVP(vec3<f32>(dot(ins.r0, h), dot(ins.r1, h), dot(ins.r2, h)));
+        }
+        """;
+
     public const string Scene = Common + """
         @group(0) @binding(1) var<storage, read> instances: array<Instance>;
         @group(0) @binding(2) var<storage, read> lights: array<Light>;

@@ -26,7 +26,7 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
     private RenderPipeline* _shadowPipe, _skyPipe, _scenePipe, _postPipe, _postShotPipe;
     private BindGroupLayout* _sceneBgl, _shadowBgl, _skyBgl, _postBgl;
     private BindGroup* _sceneBg, _shadowBg, _skyBg, _postBg;
-    private ShaderModule* _sceneMod, _skyMod, _postMod;
+    private ShaderModule* _sceneMod, _shadowMod, _skyMod, _postMod;
     private WBuffer* _frameBuf, _instBuf, _lightBuf;
     private Texture* _hdr, _depth, _shadow;
     private TextureView* _hdrView, _depthView, _shadowView;
@@ -51,8 +51,8 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         _outW = outWidth;
         _outH = outHeight;
         _preset = preset;
-        if (api == GfxApi.Vulkan && OperatingSystem.IsWindows() && !System.Runtime.InteropServices.NativeLibrary.TryLoad("vulkan-1", out _))
-            throw new InvalidOperationException("Vulkan: драйвер не найден (vulkan-1.dll)");
+        if (api == GfxApi.Vulkan && (VulkanProbe.DeviceCount() ?? 0) == 0)
+            throw new InvalidOperationException("Vulkan: в системе нет видеокарты с драйвером Vulkan");
         var ctx = NativeContext.Load("wgpu_native");
         _w = new WebGPU(ctx);
         _ext = new Wgpu(ctx);
@@ -321,6 +321,7 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
     private void CreatePipelines()
     {
         _sceneMod = Module(ShadersWgsl.Scene);
+        _shadowMod = Module(ShadersWgsl.Shadow);
         _skyMod = Module(ShadersWgsl.Sky);
         _postMod = Module(ShadersWgsl.Post);
 
@@ -343,7 +344,7 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
             TextureEntry(1, TextureSampleType.Float, TextureViewDimension.Dimension2D),
             SamplerEntry(2, SamplerBindingType.Filtering));
 
-        _shadowPipe = Pipeline(_sceneMod, "vsShadow", null, _shadowBgl, TextureFormat.Undefined, true, true, true, true);
+        _shadowPipe = Pipeline(_shadowMod, "vsShadow", null, _shadowBgl, TextureFormat.Undefined, true, true, true, true);
         _skyPipe = Pipeline(_skyMod, "vsFull", "fsSky", _skyBgl, TextureFormat.Rgba16float, true, false, false, false);
         _scenePipe = Pipeline(_sceneMod, "vsMain", "fsMain", _sceneBgl, TextureFormat.Rgba16float, true, true, true, false);
         _postPipe = Pipeline(_postMod, "vsFull", "fsPost", _postBgl, _surfaceFormat, false, false, false, false);
