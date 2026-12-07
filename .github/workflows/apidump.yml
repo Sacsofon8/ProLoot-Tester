@@ -12,7 +12,4 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet run --project tools/ApiDump -c Release > api.txt; wc -l api.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: api
-          path: api.txt
+      - run: cat api.txt
