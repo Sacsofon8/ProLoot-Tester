@@ -86,6 +86,19 @@ public static unsafe class BenchHost
             {
                 var px = renderer.Screenshot(fc, out var w, out var h);
                 Png.Save(o.Screenshot, px, w, h);
+                // Уменьшенная копия (в 4 раза) — для журнала сборки
+                int tw = w / 4, th = h / 4;
+                var thumb = new byte[tw * th * 4];
+                for (int y = 0; y < th; y++)
+                    for (int x = 0; x < tw; x++)
+                        for (int c = 0; c < 4; c++)
+                        {
+                            int sum = 0;
+                            for (int dy = 0; dy < 4; dy++)
+                                for (int dx = 0; dx < 4; dx++) sum += px[((y * 4 + dy) * w + x * 4 + dx) * 4 + c];
+                            thumb[(y * tw + x) * 4 + c] = (byte)(sum / 16);
+                        }
+                Png.Save(Path.ChangeExtension(o.Screenshot, ".thumb.png"), thumb, tw, th);
                 result["screenshot"] = o.Screenshot;
             }
             result["ok"] = !aborted;

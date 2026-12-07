@@ -51,8 +51,9 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         _outW = outWidth;
         _outH = outHeight;
         _preset = preset;
-        _w = WebGPU.GetApi();
-        _ext = new Wgpu(_w.Context);
+        var ctx = NativeContext.Load("wgpu_native");
+        _w = new WebGPU(ctx);
+        _ext = new Wgpu(ctx);
 
         var extras = new InstanceExtras
         {
