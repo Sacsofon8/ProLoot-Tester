@@ -1,36 +1,38 @@
 using System.Reflection;
 
-// Печатает API привязок WebGPU (имена типов, полей, методов), чтобы писать код без догадок.
-var asms = new[] { "Silk.NET.WebGPU", "Silk.NET.WebGPU.Extensions.WGPU" }
-    .Select(n => { try { return Assembly.Load(n); } catch { return null; } }).Where(a => a != null).ToList();
-var filter = args.Length > 0 ? args : new[] { "" };
-foreach (var asm in asms)
+// Печатает API Vortice.Direct3D12: конструкторы, методы, поля и свойства выбранных типов.
+var asm = typeof(Vortice.Direct3D12.ID3D12Device).Assembly;
+var dxgi = typeof(Vortice.DXGI.IDXGIFactory4).Assembly;
+string[] names =
+[
+    "D3D12", "ID3D12Device", "ID3D12GraphicsCommandList", "ID3D12CommandQueue", "ID3D12Resource", "ID3D12Fence",
+    "ID3D12DescriptorHeap", "ID3D12CommandAllocator", "ID3D12Object", "ID3D12CommandList",
+    "RootSignatureDescription", "RootSignatureDescription1", "VersionedRootSignatureDescription", "RootParameter", "RootParameter1",
+    "RootDescriptorTable", "RootDescriptorTable1", "DescriptorRange", "DescriptorRange1", "RootConstants", "RootDescriptor", "RootDescriptor1",
+    "StaticSamplerDescription", "GraphicsPipelineStateDescription", "ShaderBytecode", "InputLayoutDescription", "InputElementDescription",
+    "ResourceDescription", "HeapProperties", "CpuDescriptorHandle", "GpuDescriptorHandle", "ResourceBarrier", "ResourceTransitionBarrier",
+    "TextureCopyLocation", "PlacedSubresourceFootprint", "SubresourceFootprint", "VertexBufferView", "IndexBufferView", "ClearValue",
+    "DepthStencilValue", "ShaderResourceViewDescription", "RenderTargetViewDescription", "DepthStencilViewDescription", "BlendDescription",
+    "RasterizerDescription", "DepthStencilDescription", "DescriptorHeapDescription", "CommandQueueDescription", "SubresourceData",
+    "Range", "Viewport", "RectI", "BufferShaderResourceView", "Texture2DShaderResourceView", "Texture2DArrayShaderResourceView",
+    "DepthStencilViewDescription", "Tex2DDepthStencilView", "Texture2DDepthStencilView", "RootSignatureFlags", "DescriptorRangeType",
+    "RootParameterType", "ShaderVisibility", "ResourceStates", "HeapType", "ResourceFlags", "TextureLayout", "DescriptorHeapType",
+    "IDXGIFactory4", "IDXGIFactory2", "IDXGISwapChain3", "IDXGISwapChain1", "IDXGIAdapter1", "IDXGIFactory1",
+];
+var all = asm.GetExportedTypes().Concat(dxgi.GetExportedTypes())
+    .Concat(typeof(Vortice.Mathematics.Viewport).Assembly.GetExportedTypes()).ToList();
+string P(ParameterInfo p) => $"{(p.IsOut ? "out " : p.ParameterType.IsByRef ? "ref/in " : "")}{p.ParameterType.Name.TrimEnd('&')} {p.Name}{(p.HasDefaultValue ? "=" + (p.DefaultValue ?? "null") : "")}";
+string G(MethodInfo m) => m.IsGenericMethod ? "<" + string.Join(",", m.GetGenericArguments().Select(a => a.Name)) + ">" : "";
+foreach (var n in names.Distinct())
 {
-    foreach (var t in asm!.GetExportedTypes().OrderBy(t => t.FullName))
+    foreach (var t in all.Where(t => t.Name == n))
     {
-        if (t.IsEnum)
-        {
-            Console.WriteLine($"enum {t.FullName}: " + string.Join(", ", Enum.GetNames(t).Zip(Enum.GetValues(t).Cast<object>().Select(v => Convert.ToInt64(v)), (n, v) => $"{n}={v}")));
-            continue;
-        }
-        if (t.IsValueType)
-        {
-            Console.WriteLine($"struct {t.FullName} {{ " + string.Join("; ", t.GetFields(BindingFlags.Public | BindingFlags.Instance).Select(f => $"{f.FieldType.Name} {f.Name}")) + " }");
-            continue;
-        }
-        if (t.Name is "WebGPU" or "Wgpu")
-        {
-            foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
-                         .GroupBy(m => m.Name).Select(g => g.OrderBy(m => m.GetParameters().Count(p => p.ParameterType.IsPointer) * -1).First()))
-                Console.WriteLine($"method {t.Name}.{m.Name}(" + string.Join(", ", m.GetParameters().Select(p => $"{p.ParameterType.Name} {p.Name}")) + $") -> {m.ReturnType.Name}");
-            continue;
-        }
-        if (t.IsSubclassOf(typeof(MulticastDelegate)))
-        {
-            var inv = t.GetMethod("Invoke")!;
-            Console.WriteLine($"delegate {t.FullName}(" + string.Join(", ", inv.GetParameters().Select(p => $"{p.ParameterType.Name} {p.Name}")) + ")");
-        }
+        Console.WriteLine($"== {t.FullName} : {t.BaseType?.Name}");
+        if (t.IsEnum) { Console.WriteLine("  " + string.Join(", ", Enum.GetNames(t))); continue; }
+        foreach (var c in t.GetConstructors()) Console.WriteLine("  ctor(" + string.Join(", ", c.GetParameters().Select(P)) + ")");
+        foreach (var f in t.GetFields(BindingFlags.Public | BindingFlags.Instance)) Console.WriteLine($"  field {f.FieldType.Name} {f.Name}");
+        foreach (var p in t.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)) Console.WriteLine($"  prop {p.PropertyType.Name} {p.Name}");
+        foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName))
+            Console.WriteLine($"  {(m.IsStatic ? "static " : "")}{m.ReturnType.Name} {m.Name}{G(m)}(" + string.Join(", ", m.GetParameters().Select(P)) + ")");
     }
 }
-// Нативные файлы
-foreach (var f in Directory.GetFiles(AppContext.BaseDirectory, "*wgpu*", SearchOption.AllDirectories)) Console.WriteLine("native " + Path.GetRelativePath(AppContext.BaseDirectory, f));
