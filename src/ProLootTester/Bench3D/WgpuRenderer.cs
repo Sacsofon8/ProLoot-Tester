@@ -288,7 +288,7 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         var vsName = Str(vs);
         var fsName = fs != null ? Str(fs) : null;
         var target = new ColorTargetState { Format = color, Blend = null, WriteMask = ColorWriteMask.All };
-        var fragment = new FragmentState { Module = mod, EntryPoint = fsName, TargetCount = 1, Targets = &target };
+        var fragment = new FragmentState { Module = mod, EntryPoint = fsName, TargetCount = color == TextureFormat.Undefined ? 0u : 1u, Targets = color == TextureFormat.Undefined ? null : &target };
         var stencil = new StencilFaceState { Compare = CompareFunction.Always };
         var ds = new DepthStencilState
         {
@@ -344,10 +344,11 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
             TextureEntry(1, TextureSampleType.Float, TextureViewDimension.Dimension2D),
             SamplerEntry(2, SamplerBindingType.Filtering));
 
-        _shadowPipe = Pipeline(_shadowMod, "vsShadow", null, _shadowBgl, TextureFormat.Undefined, true, true, true, true);
+        _postPipe = Pipeline(_postMod, "vsFull", "fsPost", _postBgl, _surfaceFormat, false, false, false, false);
         _skyPipe = Pipeline(_skyMod, "vsFull", "fsSky", _skyBgl, TextureFormat.Rgba16float, true, false, false, false);
         _scenePipe = Pipeline(_sceneMod, "vsMain", "fsMain", _sceneBgl, TextureFormat.Rgba16float, true, true, true, false);
-        _postPipe = Pipeline(_postMod, "vsFull", "fsPost", _postBgl, _surfaceFormat, false, false, false, false);
+        // Пустой фрагментный шейдер: на DirectX 12 конвейер только с вершинным шейдером падал
+        _shadowPipe = Pipeline(_shadowMod, "vsShadow", "fsShadow", _shadowBgl, TextureFormat.Undefined, true, true, true, true);
     }
 
     private WBuffer* GpuBuffer<T>(T[] data, BufferUsage usage, out ulong size) where T : unmanaged

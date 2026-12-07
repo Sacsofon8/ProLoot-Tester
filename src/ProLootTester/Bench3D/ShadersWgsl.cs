@@ -51,6 +51,9 @@ internal static class ShadersWgsl
             let h = vec4<f32>(v.pos, 1.0);
             return clipSVP(vec3<f32>(dot(ins.r0, h), dot(ins.r1, h), dot(ins.r2, h)));
         }
+
+        @fragment
+        fn fsShadow() { }
         """;
 
     public const string Scene = Common + """

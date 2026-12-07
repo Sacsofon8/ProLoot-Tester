@@ -36,7 +36,7 @@ public sealed class BenchOptions
     public int WindowWidth = 1280, WindowHeight = 720;
     public int? MaxFrames;                 // самопроверка: остановиться после N кадров
     public string? Screenshot;             // самопроверка: сохранить кадр в PNG
-    public float ShotAt = 0.27f;           // момент маршрута для снимка (0..1)
+    public float ShotAt = 0.29f;           // момент маршрута для снимка (0..1)
     public string Output = Path.Combine(Path.GetTempPath(), "proloot-bench3d.json");
     public bool AllowSoftware;             // самопроверка без видеокарты (WARP, lavapipe)
 
