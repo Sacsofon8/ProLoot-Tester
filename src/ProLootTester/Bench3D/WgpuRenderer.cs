@@ -54,6 +54,7 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         var ctx = NativeContext.Load("wgpu_native");
         _w = new WebGPU(ctx);
         _ext = new Wgpu(ctx);
+        BenchHost.Trace("wgpu loaded");
 
         var extras = new InstanceExtras
         {
@@ -64,8 +65,10 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         var idesc = new InstanceDescriptor { NextInChain = (ChainedStruct*)&extras };
         _instance = _w.CreateInstance(&idesc);
         if (_instance == null) throw new InvalidOperationException("WebGPU instance");
+        BenchHost.Trace("instance");
 
         _surface = CreateSurface(window);
+        BenchHost.Trace("surface");
 
         nint adapterPtr = 0;
         var opts = new RequestAdapterOptions
@@ -91,6 +94,7 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         }
         if (adapterPtr == 0) throw new InvalidOperationException($"{BenchOptions.ApiName(api)}: " + (_error ?? "adapter not found"));
         _adapter = (Adapter*)adapterPtr;
+        BenchHost.Trace("adapter");
 
         AdapterProperties props = default;
         _w.AdapterGetProperties(_adapter, &props);
@@ -105,6 +109,7 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         }), null);
         if (devicePtr == 0) throw new InvalidOperationException("WebGPU device: " + _error);
         _device = (Device*)devicePtr;
+        BenchHost.Trace("device");
         _w.DeviceSetUncapturedErrorCallback(_device, new PfnErrorCallback((type, msg, _) =>
         {
             _error ??= $"{type}: {Marshal.PtrToStringUTF8((nint)msg)}";
@@ -112,8 +117,11 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         _queue = _w.DeviceGetQueue(_device);
 
         ConfigureSurface();
+        BenchHost.Trace("surface configured");
         CreateTargets();
+        BenchHost.Trace("targets");
         CreatePipelines();
+        BenchHost.Trace("pipelines");
         Check();
     }
 

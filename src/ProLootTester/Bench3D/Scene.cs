@@ -426,8 +426,11 @@ public sealed class Scene
     public (Vector3 Pos, Vector3 Target) CameraAt(float t)
     {
         var p = Sample(Path, Math.Clamp(t, 0, 1));
-        var ahead = Sample(Path, Math.Clamp(t + 0.015f, 0, 1));
-        if (Vector3.DistanceSquared(p, ahead) < 1e-4f) ahead = p + new Vector3(1, 0, 0);
+        t = Math.Clamp(t, 0, 1);
+        // В конце пути направление берём по касательной сзади, чтобы камера не «клевала» в землю
+        var dir = t < 0.985f ? Sample(Path, t + 0.015f) - p : p - Sample(Path, t - 0.015f);
+        if (dir.LengthSquared() < 1e-4f) dir = new Vector3(1, 0, 0);
+        var ahead = p + dir;
         // Смотрим вперёд и немного вниз
         var target = ahead + new Vector3(0, -2.5f, 0);
         return (p, target);

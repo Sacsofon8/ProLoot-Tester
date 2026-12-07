@@ -38,6 +38,7 @@ public partial class MainWindow : Window
                 ? new AudioPage() : new PlaceholderPage("NavAudio", Glyphs.Audio, "OnlyWindowsText", "OnlyWindowsTitle")),
             new("NavCameras", Glyphs.Camera, () => OperatingSystem.IsMacOS() ? new MacCameraPage() : new CameraPage()),
             new("NavPerformance", "\uEC4A", () => new PerformancePage()),
+            new("NavGame3D", "\uE7F4", () => new GameBenchPage()),
             new("NavStress", Glyphs.Stress, () => new StressPage()),
             new("NavBattery", Glyphs.Battery, () => new BatteryPage()),
             new("NavReport", Glyphs.Report, () => new ReportPage()),

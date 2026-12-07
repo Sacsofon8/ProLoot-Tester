@@ -14,6 +14,12 @@ public static unsafe class BenchHost
 {
     public const double WarmupSeconds = 2;
 
+    /// <summary>Отладочная строка в stderr: по ней в журнале сборки видно, на каком шаге упал запуск.</summary>
+    internal static void Trace(string msg)
+    {
+        try { Console.Error.WriteLine("bench3d: " + msg); Console.Error.Flush(); } catch { }
+    }
+
     public static int Run(string[] args)
     {
         var o = BenchOptions.Parse(args);
@@ -46,7 +52,9 @@ public static unsafe class BenchHost
             var scene = Scene.Build(o.Preset);
             renderer = o.Api == GfxApi.D3D11 ? CreateD3D11() : new WgpuRenderer(o.Api);
             renderer.Init(native, outW, outH, o.Preset, o.AllowSoftware);
+            Trace("init ok: " + renderer.AdapterName);
             renderer.Upload(scene);
+            Trace("upload ok");
             result["adapter"] = renderer.AdapterName;
             result["objects"] = scene.Instances.Length;
             result["lights"] = scene.Lights.Length;
@@ -73,6 +81,7 @@ public static unsafe class BenchHost
                 if (t > 1) break;
                 fc = scene.Frame(t, (float)now, o.Preset.Width, o.Preset.Height, outW, outH, o.Preset, renderer.OutputSrgb);
                 renderer.Render(fc);
+                if (frame == 0) Trace("first frame ok");
                 frame++;
                 double after = clock.Elapsed.TotalSeconds;
                 if (now >= WarmupSeconds || o.MaxFrames != null) frameTimes.Add(after - last);
@@ -84,7 +93,9 @@ public static unsafe class BenchHost
             Stats(result, frameTimes);
             if (o.Screenshot != null)
             {
-                var px = renderer.Screenshot(fc, out var w, out var h);
+                // Снимок — в «характерный» момент маршрута (центр города), а не в последнем кадре
+                var shot = scene.Frame(o.ShotAt, (float)(o.ShotAt * o.Duration), o.Preset.Width, o.Preset.Height, outW, outH, o.Preset, renderer.OutputSrgb);
+                var px = renderer.Screenshot(shot, out var w, out var h);
                 Png.Save(o.Screenshot, px, w, h);
                 // Уменьшенная копия (в 4 раза) — для журнала сборки
                 int tw = w / 4, th = h / 4;
