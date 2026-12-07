@@ -28,6 +28,12 @@ internal static class Program
         TaskScheduler.UnobservedTaskException += (_, e) => { Log("task", e.Exception); e.SetObserved(); };
         try
         {
+            // Игровой тест — отдельный процесс той же программы, без интерфейса Avalonia
+            if (args.Length > 0 && args[0] == "--bench3d")
+            {
+                Environment.ExitCode = Bench3D.BenchHost.Run(args[1..]);
+                return;
+            }
             Loc.Init();
             if (Environment.GetEnvironmentVariable("PROLOOT_SERVICETEST") == "1")
             {

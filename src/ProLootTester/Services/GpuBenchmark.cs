@@ -44,7 +44,7 @@ public static class GpuBenchmark
     // ---------- Выбор видеокарты ----------
 
     /// <summary>Самая мощная аппаратная видеокарта: с наибольшей выделенной памятью.</summary>
-    private static IDXGIAdapter1 PickAdapter(out GpuAdapterInfo info)
+    internal static IDXGIAdapter1 PickAdapter(out GpuAdapterInfo info)
     {
         using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
         IDXGIAdapter1? best = null;

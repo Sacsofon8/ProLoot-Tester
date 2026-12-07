@@ -33,6 +33,10 @@
     <PackageReference Include="FlashCap" Version="1.14.0" />
     <!-- Только ради нативной SDL2 (геймпады) для win/linux/osx; привязки свои — Services/Input/Sdl.cs -->
     <PackageReference Include="Silk.NET.SDL" Version="2.22.0" />
+    <!-- Игровой тест: DirectX 12, Vulkan, Metal через wgpu -->
+    <PackageReference Include="Silk.NET.WebGPU" Version="2.22.0" />
+    <PackageReference Include="Silk.NET.WebGPU.Extensions.WGPU" Version="2.22.0" />
+    <PackageReference Include="Silk.NET.WebGPU.Native.WGPU" Version="2.22.0" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
     <!-- Закрывает CVE-2026-39959 в зависимости Avalonia (DBus, используется только на Linux) -->
