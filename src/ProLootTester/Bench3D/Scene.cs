@@ -354,7 +354,7 @@ public sealed class Scene
                 bool office = h > 45 || F() < 0.35f;
                 var tint = office ? new Vector3(0.85f + F() * 0.2f, 0.9f + F() * 0.15f, 1) : new Vector3(0.9f + F() * 0.2f, 0.75f + F() * 0.2f, 0.7f + F() * 0.2f);
                 byMesh[MeshBox].Add(InstanceData.From(Matrix4x4.CreateScale(w, h, d) * Matrix4x4.CreateTranslation(cx, 0.25f, cz),
-                    office ? MatOffice : MatBrick, office ? 1 / 12f : 1 / 9f, 3.5f, F(), tint));
+                    office ? MatOffice : MatBrick, office ? 1 / 12f : 1 / 9f, office ? 1.6f : 2.2f, F(), tint));
                 // Ступенька-надстройка у высоток
                 if (h > 60)
                 {

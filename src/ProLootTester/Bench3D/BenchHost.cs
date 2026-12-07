@@ -50,7 +50,7 @@ public static unsafe class BenchHost
             var native = Native(window, o.Api, out int outW, out int outH);
 
             var scene = Scene.Build(o.Preset);
-            renderer = o.Api == GfxApi.D3D11 ? CreateD3D11() : new WgpuRenderer(o.Api);
+            renderer = o.Api == GfxApi.D3D11 ? CreateD3D11() : o.Api == GfxApi.D3D12 ? CreateD3D12() : new WgpuRenderer(o.Api);
             renderer.Init(native, outW, outH, o.Preset, o.AllowSoftware);
             Trace("init ok: " + renderer.AdapterName);
             renderer.Upload(scene);
@@ -134,6 +134,9 @@ public static unsafe class BenchHost
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static IRenderer CreateD3D11() => new D3D11Renderer();
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static IRenderer CreateD3D12() => new D3D12Renderer();
 
     /// <summary>Дескрипторы окна для графического API и размер в пикселях.</summary>
     private static NativeWindow Native(IntPtr window, GfxApi api, out int w, out int h)

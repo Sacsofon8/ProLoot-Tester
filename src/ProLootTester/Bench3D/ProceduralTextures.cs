@@ -116,7 +116,7 @@ public static class ProceduralTextures
         bool frame = !window && lu is > 0.19f and < 0.81f && lv is > 0.17f and < 0.75f;
         if (window)
         {
-            bool lit = Hash(wx * 7 + 3, wy * 13 + 1) > 0.45f;
+            bool lit = Hash(wx * 7 + 3, wy * 13 + 1) > 0.55f;
             float warm = Hash(wx + 11, wy + 5);
             var glow = lit ? Vector3.Lerp(new Vector3(1, 0.78f, 0.45f), new Vector3(0.9f, 0.92f, 1), warm * 0.5f) : new Vector3(0.05f, 0.07f, 0.1f);
             // Переплёт
@@ -143,17 +143,19 @@ public static class ProceduralTextures
         float cu = u * grid, cv = v * grid;
         int wx = (int)cu, wy = (int)cv;
         float lu = cu - wx, lv = cv - wy;
-        bool mullion = lu < 0.06f || lu > 0.94f;
+        bool mullion = lu < 0.06f || lu > 0.94f || MathF.Abs(lu - 0.5f) < 0.015f;
         bool slab = lv > 0.84f;
         if (mullion) return (new Vector3(0.55f, 0.57f, 0.6f), 0, 0.4f, 1, 0.35f, 0.9f);
         if (slab) return (new Vector3(0.3f, 0.31f, 0.33f), 0, 0.2f, 0.85f, 0.7f, 0.2f);
-        bool lit = Hash(wx * 5 + 1, wy * 17 + 7) > 0.5f;
+        bool lit = Hash(wx * 5 + 1, wy * 17 + 7) > 0.62f;
         float tone = Hash(wx + 3, wy + 9);
         var glass = new Vector3(0.1f, 0.16f + tone * 0.05f, 0.22f + tone * 0.06f);
         var glow = Vector3.Lerp(new Vector3(0.85f, 0.92f, 1), new Vector3(1, 0.82f, 0.55f), tone);
         // Жалюзи в части окон
         bool blinds = lit && Hash(wx + 21, wy + 2) > 0.7f && (lv * 40 % 1) < 0.5f;
-        return (lit ? glow * (blinds ? 0.6f : 1) : glass, lit ? 0.8f : 0, -0.1f, 1, 0.06f, lit ? 0 : 0.6f);
+        // Глубина помещения: свет неравномерный, к низу окна темнее
+        float room = 0.55f + 0.45f * Hash(wx + 7, wy + 31) - (0.72f - lv) * 0.25f;
+        return (lit ? glow * (blinds ? 0.6f : 1) * room : glass, lit ? 0.6f : 0, -0.1f, 1, 0.06f, lit ? 0 : 0.6f);
     }
 
     private static (Vector3, float, float, float, float, float) Rust(float u, float v)

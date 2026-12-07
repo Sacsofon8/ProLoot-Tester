@@ -39,6 +39,7 @@
     <PackageReference Include="Silk.NET.WebGPU.Native.WGPU" Version="2.22.0" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
+    <PackageReference Include="Vortice.Direct3D12" Version="3.8.3" />
     <!-- Закрывает CVE-2026-39959 в зависимости Avalonia (DBus, используется только на Linux) -->
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
   </ItemGroup>
