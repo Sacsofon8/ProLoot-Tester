@@ -51,6 +51,8 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         _outW = outWidth;
         _outH = outHeight;
         _preset = preset;
+        if (api == GfxApi.Vulkan && OperatingSystem.IsWindows() && !System.Runtime.InteropServices.NativeLibrary.TryLoad("vulkan-1", out _))
+            throw new InvalidOperationException("Vulkan: драйвер не найден (vulkan-1.dll)");
         var ctx = NativeContext.Load("wgpu_native");
         _w = new WebGPU(ctx);
         _ext = new Wgpu(ctx);
@@ -308,6 +310,7 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
             Multisample = new MultisampleState { Count = 1, Mask = 0xFFFFFFFF },
             Fragment = fs != null ? &fragment : null,
         };
+        BenchHost.Trace($"pipeline {vs}/{fs}");
         var p = _w.DeviceCreateRenderPipeline(_device, &d);
         Marshal.FreeCoTaskMem((nint)vsName);
         if (fsName != null) Marshal.FreeCoTaskMem((nint)fsName);
