@@ -39,6 +39,16 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
     public ulong VideoMemory => 0;
     public bool OutputSrgb { get; private set; }
 
+    private static WgpuRenderer? _current;
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
+    private static void OnDeviceError(ErrorType type, byte* msg, void* user)
+    {
+        var text = $"{type}: {Marshal.PtrToStringUTF8((nint)msg)}";
+        BenchHost.Trace("wgpu error " + text);
+        if (_current != null) _current._error ??= text;
+    }
+
     private static byte* Str(string s) => (byte*)Marshal.StringToCoTaskMemUTF8(s);
 
     private void Check()
@@ -112,10 +122,10 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         if (devicePtr == 0) throw new InvalidOperationException("WebGPU device: " + _error);
         _device = (Device*)devicePtr;
         BenchHost.Trace("device");
-        _w.DeviceSetUncapturedErrorCallback(_device, new PfnErrorCallback((type, msg, _) =>
-        {
-            _error ??= $"{type}: {Marshal.PtrToStringUTF8((nint)msg)}";
-        }), null);
+        // Статический метод без делегата: сборщик мусора не может его удалить,
+        // а wgpu вызывает обработчик позже (на DirectX 12 это давало падение 0xC0000005)
+        _current = this;
+        _w.DeviceSetUncapturedErrorCallback(_device, new PfnErrorCallback((delegate* unmanaged[Cdecl]<ErrorType, byte*, void*, void>)&OnDeviceError), null);
         _queue = _w.DeviceGetQueue(_device);
 
         ConfigureSurface();
