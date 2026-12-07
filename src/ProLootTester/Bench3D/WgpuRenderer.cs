@@ -354,6 +354,25 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
             TextureEntry(1, TextureSampleType.Float, TextureViewDimension.Dimension2D),
             SamplerEntry(2, SamplerBindingType.Filtering));
 
+        if (Environment.GetEnvironmentVariable("PROLOOT_WGPU_PROBE") == "1")
+        {
+            // Диагностика: простейший конвейер без раскладки
+            var pm = Module("@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { return vec4<f32>(f32(i), 0.0, 0.0, 1.0); }\n@fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }");
+            BenchHost.Trace("probe module ok");
+            var vsN = Str("vs"); var fsN = Str("fs");
+            var tgt = new ColorTargetState { Format = _surfaceFormat, WriteMask = ColorWriteMask.All };
+            var fr = new FragmentState { Module = pm, EntryPoint = fsN, TargetCount = 1, Targets = &tgt };
+            var pd = new RenderPipelineDescriptor
+            {
+                Vertex = new VertexState { Module = pm, EntryPoint = vsN },
+                Primitive = new PrimitiveState { Topology = PrimitiveTopology.TriangleList },
+                Multisample = new MultisampleState { Count = 1, Mask = 0xFFFFFFFF },
+                Fragment = &fr,
+            };
+            BenchHost.Trace($"probe pipeline (sizeof RPD={sizeof(RenderPipelineDescriptor)}, VS={sizeof(VertexState)}, FS={sizeof(FragmentState)}, DS={sizeof(DepthStencilState)})");
+            _w.DeviceCreateRenderPipeline(_device, &pd);
+            BenchHost.Trace("probe pipeline ok " + (_error ?? ""));
+        }
         _postPipe = Pipeline(_postMod, "vsFull", "fsPost", _postBgl, _surfaceFormat, false, false, false, false);
         _skyPipe = Pipeline(_skyMod, "vsFull", "fsSky", _skyBgl, TextureFormat.Rgba16float, true, false, false, false);
         _scenePipe = Pipeline(_sceneMod, "vsMain", "fsMain", _sceneBgl, TextureFormat.Rgba16float, true, true, true, false);

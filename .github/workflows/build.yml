@@ -47,6 +47,7 @@ jobs:
         continue-on-error: true
         run: |
           New-Item -ItemType Directory -Force shots | Out-Null
+          $env:PROLOOT_WGPU_PROBE = "1"
           foreach ($api in @("dx11", "dx12", "vulkan")) {
             $p = Start-Process out\ProLootTester.exe -ArgumentList "--bench3d --api $api --preset 1080p-medium --windowed --size 1280x720 --frames 24 --software --screenshot shots\win-$api.png --out shots\win-$api.json" -PassThru -RedirectStandardError "shots\win-$api.err" -RedirectStandardOutput "shots\win-$api.out"
             if (-not $p.WaitForExit(600000)) { $p.Kill(); "timeout $api" }
