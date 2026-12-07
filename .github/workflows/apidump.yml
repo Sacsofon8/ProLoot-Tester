@@ -1,0 +1,18 @@
+name: API dump
+on:
+  push:
+    branches: [apidump]
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project tools/ApiDump -c Release > api.txt; wc -l api.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api
+          path: api.txt
