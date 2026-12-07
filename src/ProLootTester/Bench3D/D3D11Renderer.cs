@@ -4,6 +4,7 @@ using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
 using Vortice.Mathematics;
+using D3DMapFlags = Vortice.Direct3D11.MapFlags;
 
 namespace ProLootTester.Bench3D;
 
