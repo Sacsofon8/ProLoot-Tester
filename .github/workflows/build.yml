@@ -57,6 +57,7 @@ jobs:
             "----- $api (exit $($p.ExitCode)) -----"
             Get-Content "shots\win-$api.json" -ErrorAction SilentlyContinue | Select-Object -First 40
             Get-Content "shots\win-$api.err" -ErrorAction SilentlyContinue | Select-Object -First 25
+            if (Test-Path "shots\win-$api.overlay.png") { "OVL-$api " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("shots\win-$api.overlay.png")) }
             if (Test-Path "shots\win-$api.thumb.png") { "THUMB-$api " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("shots\win-$api.thumb.png")) }
           }
 

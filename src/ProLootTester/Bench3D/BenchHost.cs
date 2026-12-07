@@ -135,6 +135,14 @@ public static unsafe class BenchHost
                 }
                 var px = renderer.Screenshot(shot, out var w, out var h);
                 Png.Save(o.Screenshot, px, w, h);
+                if (o.ShotOverlay && painter != null)
+                {
+                    // Панель отдельно в полном размере — для проверки читаемости
+                    int ox = (int)overlayRect.X, oy = (int)overlayRect.Y, ow = Math.Min(painter.Width, w - ox), oh = Math.Min(painter.Height, h - oy);
+                    var crop = new byte[ow * oh * 4];
+                    for (int y = 0; y < oh; y++) Array.Copy(px, ((oy + y) * w + ox) * 4, crop, y * ow * 4, ow * 4);
+                    Png.Save(Path.ChangeExtension(o.Screenshot, ".overlay.png"), crop, ow, oh);
+                }
                 // Уменьшенная копия (в 4 раза) — для журнала сборки
                 int tw = w / 4, th = h / 4;
                 var thumb = new byte[tw * th * 4];
