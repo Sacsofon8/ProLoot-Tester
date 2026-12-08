@@ -320,7 +320,7 @@ internal static class ShadersWgsl
             let G0 = P[i.id].g0;
             let G1 = P[i.id].g1;
             let seed = G0.x;
-            let set = i32(G0.y + 0.5);
+            let kind = i32(G0.y + 0.5);
             let uv = fract(i.uv);
             var suv = fract(uv + vec2<f32>(H(vec2<f32>(seed, 1.0), 3.0), H(vec2<f32>(seed, 2.0), 5.0)));
             if (G1.z > 0.5) { suv.x = 1.0 - suv.x; }
@@ -332,13 +332,13 @@ internal static class ShadersWgsl
             let grime = smoothstep(0.45, 0.85, g) * (0.35 + 0.4 * H(vec2<f32>(seed, 4.0), 1.0));
             let det = (VN(uv, 256.0, seed + 7.0) - 0.5) * amp256 + (VN(uv, 512.0, seed + 9.0) - 0.5) * 0.6 * amp512;
 
-            if (set == 0) {
+            if (kind == 0) {
                 let tint = vec3<f32>(1.0) + (vec3<f32>(H(vec2<f32>(seed, 5.0), 1.0), H(vec2<f32>(seed, 6.0), 1.0), H(vec2<f32>(seed, 7.0), 1.0)) - vec3<f32>(0.5)) * 0.16;
                 var c = s.rgb * tint * (1.0 + det * 0.18);
                 c = mix(c, c * vec3<f32>(0.55, 0.5, 0.45), grime * (1.0 - s.a));
                 return vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), s.a);
             }
-            if (set == 1) {
+            if (kind == 1) {
                 var n = s.xyz * 2.0 - vec3<f32>(1.0);
                 if (G1.z > 0.5) { n.x = -n.x; }
                 let e = 1.0 / 512.0;
