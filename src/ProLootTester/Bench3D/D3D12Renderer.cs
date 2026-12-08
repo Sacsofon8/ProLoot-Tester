@@ -53,8 +53,13 @@ internal sealed unsafe class D3D12Renderer : IRenderer
     private int _overlayW, _overlayH;
     private byte[]? _overlayPending;
 
-    // Слоты в куче дескрипторов шейдеров: 0 экземпляры, 1 источники света, 2–4 текстуры, 5 тени, 6 HDR, 7 панель показателей
-    private const int SrvShadow = 5, SrvHdr = 6, SrvOverlay = 7;
+    // Куча дескрипторов шейдеров: на каждый вариант материалов блок из 6 —
+    // [экземпляры, источники света, цвет, нормали, ORM, тени]; затем HDR, панель и 3 исходные текстуры
+    private int _chunks = 1;
+    private int SrvHdr => 6 * _chunks;
+    private int SrvOverlay => 6 * _chunks + 1;
+    private int SrvSrc => 6 * _chunks + 2;
+    private ID3D12Resource[] _gen = [];
     // Цели: 0–2 буферы окна, 3 HDR, 4 снимок; глубина: 0 сцена, 1 тени
     private const int RtvHdr = 3, RtvShot = 4;
 
@@ -67,6 +72,7 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         _outW = outWidth;
         _outH = outHeight;
         _preset = preset;
+        _chunks = Math.Max(1, preset.Chunks);
 
         using var factory = DXGI.CreateDXGIFactory2<IDXGIFactory4>(false);
         IDXGIAdapter1? hw = null;
@@ -123,7 +129,7 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         // Кучи дескрипторов
         _rtvHeap = _dev.CreateDescriptorHeap(new DescriptorHeapDescription(DescriptorHeapType.RenderTargetView, 5));
         _dsvHeap = _dev.CreateDescriptorHeap(new DescriptorHeapDescription(DescriptorHeapType.DepthStencilView, 2));
-        _srvHeap = _dev.CreateDescriptorHeap(new DescriptorHeapDescription(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 8, DescriptorHeapFlags.ShaderVisible));
+        _srvHeap = _dev.CreateDescriptorHeap(new DescriptorHeapDescription(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, (uint)(6 * _chunks + 5), DescriptorHeapFlags.ShaderVisible));
         _rtvInc = _dev.GetDescriptorHandleIncrementSize(DescriptorHeapType.RenderTargetView);
         _dsvInc = _dev.GetDescriptorHandleIncrementSize(DescriptorHeapType.DepthStencilView);
         _srvInc = _dev.GetDescriptorHandleIncrementSize(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
@@ -164,7 +170,7 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         var shadowSrv = new ShaderResourceViewDescription { Format = Format.R32_Float, Shader4ComponentMapping = 0x1688 };
         SetEnum(ref shadowSrv.ViewDimension, 4); // TEXTURE2D
         shadowSrv.Texture2D.MipLevels = 1;
-        _dev.CreateShaderResourceView(_shadow, shadowSrv, Srv(SrvShadow));
+        for (int c = 0; c < _chunks; c++) _dev.CreateShaderResourceView(_shadow, shadowSrv, Srv(6 * c + 5));
     }
 
     private static void SetEnum<T>(ref T field, int value) where T : unmanaged, Enum => Unsafe.As<T, int>(ref field) = value;
@@ -339,8 +345,11 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         _lights = UploadBuffer(lights, staging);
         _groups = scene.Groups;
 
-        StructuredSrv(_instances, scene.Instances.Length, sizeof(InstanceData), 0);
-        StructuredSrv(_lights, lights.Length, sizeof(LightData), 1);
+        for (int c = 0; c < _chunks; c++)
+        {
+            StructuredSrv(_instances, scene.Instances.Length, sizeof(InstanceData), 6 * c);
+            StructuredSrv(_lights, lights.Length, sizeof(LightData), 6 * c + 1);
+        }
 
         var t = scene.Textures;
         var sets = new[] { t.Albedo, t.Normal, t.Orm };
@@ -375,13 +384,86 @@ internal sealed unsafe class D3D12Renderer : IRenderer
             SetEnum(ref srv.ViewDimension, 5); // TEXTURE2DARRAY
             srv.Texture2DArray.MipLevels = (uint)t.Mips;
             srv.Texture2DArray.ArraySize = (uint)t.Layers;
-            _dev.CreateShaderResourceView(_tex[s], srv, Srv(2 + s));
+            _dev.CreateShaderResourceView(_tex[s], srv, Srv(SrvSrc + s));
         }
 
         _list.Close();
         _queue.ExecuteCommandList(_list);
         WaitIdle();
         foreach (var r in staging) r.Dispose();
+        GenerateVariants(t);
+    }
+
+    /// <summary>Варианты материалов рисует видеокарта (см. ShadersHlsl.Gen).</summary>
+    private void GenerateVariants(TextureSet src)
+    {
+        int size = _preset.TextureSize, mips = MaterialVariants.Mips(size);
+        var linearWrap = new StaticSamplerDescription(0, Filter.MinMagMipLinear, TextureAddressMode.Wrap, TextureAddressMode.Wrap, TextureAddressMode.Wrap,
+            0, 1, ComparisonFunction.Never, StaticBorderColor.TransparentBlack, 0, float.MaxValue, ShaderVisibility.Pixel, 0);
+        var rsDesc = new VersionedRootSignatureDescription(new RootSignatureDescription1(RootSignatureFlags.None,
+        [
+            new RootParameter1(new RootConstants(0, 0, 8), ShaderVisibility.Pixel),
+            new RootParameter1(new RootDescriptorTable1([new DescriptorRange1(DescriptorRangeType.ShaderResourceView, 1, 0, flags: DescriptorRangeFlags.DataVolatile)]), ShaderVisibility.Pixel),
+        ], [linearWrap]));
+        using var root = _dev.CreateRootSignature(rsDesc);
+        using var pso = _dev.CreateGraphicsPipelineState(new GraphicsPipelineStateDescription
+        {
+            RootSignature = root,
+            VertexShader = Compile(ShadersHlsl.Gen, "VSGen", "vs_5_0"),
+            PixelShader = Compile(ShadersHlsl.Gen, "PSGen", "ps_5_0"),
+            InputLayout = new InputLayoutDescription(),
+            RasterizerState = new RasterizerDescription(CullMode.None, FillMode.Solid),
+            DepthStencilState = new DepthStencilDescription(false, DepthWriteMask.Zero, ComparisonFunction.Always),
+            BlendState = BlendDescription.Opaque,
+            SampleMask = uint.MaxValue,
+            PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
+            RenderTargetFormats = [Format.R8G8B8A8_UNorm],
+            DepthStencilFormat = Format.Unknown,
+            SampleDescription = new SampleDescription(1, 0),
+        });
+
+        _gen = new ID3D12Resource[_chunks * 3];
+        for (int i = 0; i < _gen.Length; i++)
+        {
+            _gen[i] = _dev.CreateCommittedResource(HeapType.Default,
+                ResourceDescription.Texture2D(Format.R8G8B8A8_UNorm, (uint)size, (uint)size, (ushort)src.Layers, (ushort)mips, flags: ResourceFlags.AllowRenderTarget),
+                ResourceStates.RenderTarget);
+            var srv = new ShaderResourceViewDescription { Format = Format.R8G8B8A8_UNorm, Shader4ComponentMapping = 0x1688 };
+            SetEnum(ref srv.ViewDimension, 5); // TEXTURE2DARRAY
+            srv.Texture2DArray.MipLevels = (uint)mips;
+            srv.Texture2DArray.ArraySize = (uint)src.Layers;
+            _dev.CreateShaderResourceView(_gen[i], srv, Srv(6 * (i / 3) + 2 + i % 3));
+        }
+
+        _alloc[0].Reset();
+        _list.Reset(_alloc[0], pso);
+        _list.SetDescriptorHeaps(_srvHeap);
+        _list.SetGraphicsRootSignature(root);
+        _list.IASetPrimitiveTopology(Vortice.Direct3D.PrimitiveTopology.TriangleList);
+        int n = 0;
+        var rtv = Rtv(RtvShot); // дескриптор цели читается при записи команды, его можно переписывать
+        foreach (var job in MaterialVariants.Jobs(_chunks, size, src.Layers, src.Size))
+        {
+            var rd = new RenderTargetViewDescription { Format = Format.R8G8B8A8_UNorm };
+            SetEnum(ref rd.ViewDimension, 5); // TEXTURE2DARRAY
+            rd.Texture2DArray.MipSlice = (uint)job.Mip;
+            rd.Texture2DArray.FirstArraySlice = (uint)job.Layer;
+            rd.Texture2DArray.ArraySize = 1;
+            _dev.CreateRenderTargetView(_gen[job.Chunk * 3 + job.Set], rd, rtv);
+            var gc = new GenConstants { G0 = job.G0, G1 = job.G1 };
+            _list.SetGraphicsRoot32BitConstants(0, 8, &gc, 0);
+            _list.SetGraphicsRootDescriptorTable(1, SrvGpu(SrvSrc + job.Set));
+            _list.OMSetRenderTargets(rtv, null);
+            _list.RSSetViewport(0, 0, job.Size, job.Size);
+            _list.RSSetScissorRect(job.Size, job.Size);
+            _list.DrawInstanced(3, 1, 0, 0);
+            n++;
+        }
+        foreach (var g in _gen) _list.ResourceBarrierTransition(g, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
+        _list.Close();
+        _queue.ExecuteCommandList(_list);
+        WaitIdle();
+        BenchHost.Trace($"variants: {_chunks} × 3 × {src.Layers} @ {size}, {n} draws");
     }
 
     private void StructuredSrv(ID3D12Resource buffer, int count, int stride, int slot)
@@ -396,12 +478,15 @@ internal sealed unsafe class D3D12Renderer : IRenderer
 
     // ------------------------------------------------------------------ кадр
 
-    private void DrawScene()
+    private void DrawScene(bool shadow)
     {
         _list.IASetPrimitiveTopology(Vortice.Direct3D.PrimitiveTopology.TriangleList);
+        int chunk = 0;
+        _list.SetGraphicsRootDescriptorTable(2, SrvGpu(0));
         foreach (var g in _groups)
         {
             if (g.Count == 0) continue;
+            if (!shadow && g.Chunk != chunk) _list.SetGraphicsRootDescriptorTable(2, SrvGpu(6 * (chunk = g.Chunk)));
             var m = _meshes[g.Mesh];
             _list.SetGraphicsRoot32BitConstant(1, (uint)g.FirstInstance, 0);
             _list.IASetVertexBuffers(0, m.Vbv);
@@ -425,7 +510,7 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         _list.RSSetViewport(0, 0, _preset.ShadowSize, _preset.ShadowSize);
         _list.RSSetScissorRect(_preset.ShadowSize, _preset.ShadowSize);
         _list.SetPipelineState(_psoShadow);
-        DrawScene();
+        DrawScene(shadow: true);
         _list.ResourceBarrierTransition(_shadow, ResourceStates.DepthWrite, ResourceStates.PixelShaderResource);
 
         // 2. Небо и сцена в HDR
@@ -439,7 +524,7 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         _list.IASetPrimitiveTopology(Vortice.Direct3D.PrimitiveTopology.TriangleList);
         _list.DrawInstanced(3, 1, 0, 0);
         _list.SetPipelineState(_psoScene);
-        DrawScene();
+        DrawScene(shadow: false);
         _list.ResourceBarrier(new[]
         {
             ResourceBarrier.BarrierTransition(_hdr, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource),
@@ -523,6 +608,7 @@ internal sealed unsafe class D3D12Renderer : IRenderer
         try { if (_queue != null && _fence != null) WaitIdle(); } catch { /* устройство могло быть потеряно */ }
         foreach (var m in _meshes) { m.Vb.Dispose(); m.Ib.Dispose(); }
         foreach (var t in _tex) t?.Dispose();
+        foreach (var g in _gen) g?.Dispose();
         foreach (var u in _overlayUpload) u?.Dispose();
         _overlay?.Dispose();
         foreach (var b in _back) b?.Dispose();

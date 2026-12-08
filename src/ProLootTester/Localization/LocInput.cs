@@ -203,6 +203,9 @@ internal static class LocInput
         ["Preset_1080p-high"] = ("1080p Высокий", "1080p High", "1080p Жоғары"),
         ["Preset_1440p-high"] = ("1440p Высокий", "1440p High", "1440p Жоғары"),
         ["Preset_4k-optimized"] = ("4K Оптимизированный", "4K Optimized", "4K Оңтайландырылған"),
+        ["Preset_8k-optimized"] = ("8K Оптимизированный", "8K Optimized", "8K Оңтайландырылған"),
+        ["Preset_vram-16"] = ("4K Экстрим · для карт с 16 ГБ", "4K Extreme · for 16 GB cards", "4K Экстрим · 16 ГБ карталар үшін"),
+        ["Game3DVramNeed"] = ("≈ {0} ГБ видеопамяти", "≈ {0} GB VRAM", "≈ {0} ГБ бейнежад"),
 
         // ---------- Отчёт ----------
         ["RepInput"] = ("Устройства ввода", "Input devices", "Енгізу құрылғылары"),

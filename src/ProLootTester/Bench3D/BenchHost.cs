@@ -53,6 +53,12 @@ public static unsafe class BenchHost
             renderer = o.Api == GfxApi.D3D11 ? CreateD3D11() : o.Api == GfxApi.D3D12 ? CreateD3D12() : new WgpuRenderer(o.Api);
             renderer.Init(native, outW, outH, o.Preset, o.AllowSoftware);
             Trace("init ok: " + renderer.AdapterName);
+            // Хватит ли видеопамяти на пресет: иначе драйвер уйдёт в системную память и результат будет нечестным
+            ulong need = o.Preset.VramEstimate();
+            const double GiB = 1024.0 * 1024 * 1024;
+            result["vram_estimate_mb"] = need / (1024 * 1024);
+            if (renderer.VideoMemory > 0 && need > renderer.VideoMemory * 1.02 && !o.AllowSoftware)
+                throw new InvalidOperationException($"Пресету нужно около {need / GiB:0.0} ГБ видеопамяти, у видеокарты {renderer.VideoMemory / GiB:0.0} ГБ. Выберите пресет попроще.");
             // Панель показателей в реальном времени
             OverlayPainter? painter = o.Overlay ? new OverlayPainter(outH, o.Lang) : null;
             if (painter != null) renderer.ConfigureOverlay(painter.Width, painter.Height);

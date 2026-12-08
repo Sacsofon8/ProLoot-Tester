@@ -435,12 +435,15 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         BindGroupEntry Samp(uint b, Sampler* s) => new() { Binding = b, Sampler = s };
         var frameSize = (ulong)sizeof(FrameConstants);
 
-        _sceneBg = Group(_sceneBgl,
-        [
-            Buf(0, _frameBuf, frameSize), Buf(1, _instBuf, instSize), Buf(2, _lightBuf, lightSize),
-            TexE(3, _texViews[0]), TexE(4, _texViews[1]), TexE(5, _texViews[2]), TexE(6, _shadowView),
-            Samp(7, _aniso), Samp(8, _cmp),
-        ]);
+        var genViews = GenerateVariants(t, Group, Buf, TexE, Samp);
+        _sceneBgs = new nint[genViews.Length / 3];
+        for (int c = 0; c < _sceneBgs.Length; c++)
+            _sceneBgs[c] = (nint)Group(_sceneBgl,
+            [
+                Buf(0, _frameBuf, frameSize), Buf(1, _instBuf, instSize), Buf(2, _lightBuf, lightSize),
+                TexE(3, (TextureView*)genViews[c * 3]), TexE(4, (TextureView*)genViews[c * 3 + 1]), TexE(5, (TextureView*)genViews[c * 3 + 2]), TexE(6, _shadowView),
+                Samp(7, _aniso), Samp(8, _cmp),
+            ]);
         _shadowBg = Group(_shadowBgl, [Buf(0, _frameBuf, frameSize), Buf(1, _instBuf, instSize)]);
         _skyBg = Group(_skyBgl, [Buf(0, _frameBuf, frameSize)]);
         if (_overlayView == null) ConfigureOverlay(1, 1);
@@ -471,11 +474,81 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
             _w.QueueWriteTexture(_queue, &dst, p, (nuint)(_overlayW * _overlayH * 4), &layout, &extent);
     }
 
-    private void DrawGroups(RenderPassEncoder* pass)
+    private nint[] _sceneBgs = [];
+
+    private delegate BindGroup* GroupFn(BindGroupLayout* layout, BindGroupEntry[] entries);
+    private delegate BindGroupEntry BufFn(uint b, WBuffer* buf, ulong size);
+    private delegate BindGroupEntry TexFn(uint b, TextureView* v);
+    private delegate BindGroupEntry SampFn(uint b, Sampler* s);
+
+    /// <summary>Варианты материалов рисует видеокарта (ShadersWgsl.Gen). Возвращает виды [вариант × 3 + набор].</summary>
+    private nint[] GenerateVariants(TextureSet src, GroupFn group, BufFn buf, TexFn texE, SampFn samp)
     {
+        int size = _preset.TextureSize, chunks = Math.Max(1, _preset.Chunks);
+        uint mips = (uint)MaterialVariants.Mips(size);
+        var mod = Module(ShadersWgsl.Gen);
+        var bgl = Layout(
+            BufferEntry(0, ShaderStage.Fragment, BufferBindingType.ReadOnlyStorage),
+            TextureEntry(1, TextureSampleType.Float, TextureViewDimension.Dimension2DArray),
+            SamplerEntry(2, SamplerBindingType.Filtering));
+        var pipe = Pipeline(mod, "vsGen", "fsGen", bgl, TextureFormat.Rgba8Unorm, false, false, false, false);
+        var wrap = MakeSampler(AddressMode.Repeat, 1, CompareFunction.Undefined);
+
+        var jobs = MaterialVariants.Jobs(chunks, size, src.Layers, src.Size).ToArray();
+        var pars = jobs.Select(j => new GenConstants { G0 = j.G0, G1 = j.G1 }).ToArray();
+        var parBuf = GpuBuffer(pars, BufferUsage.Storage, out var parSize);
+        var groups = new BindGroup*[3];
+        for (int s = 0; s < 3; s++) groups[s] = group(bgl, [buf(0, parBuf, parSize), texE(1, _texViews[s]), samp(2, wrap)]);
+
+        var tex = new nint[chunks * 3];
+        var views = new nint[chunks * 3];
+        for (int i = 0; i < tex.Length; i++)
+        {
+            tex[i] = (nint)Tex((uint)size, (uint)size, (uint)src.Layers, mips, TextureFormat.Rgba8Unorm, TextureUsage.TextureBinding | TextureUsage.RenderAttachment);
+            views[i] = (nint)View((Texture*)tex[i], TextureFormat.Rgba8Unorm, TextureViewDimension.Dimension2DArray, mips, (uint)src.Layers);
+        }
+
+        var enc = _w.DeviceCreateCommandEncoder(_device, null);
+        var temp = new List<nint>(jobs.Length);
+        for (int k = 0; k < jobs.Length; k++)
+        {
+            var j = jobs[k];
+            var vd = new TextureViewDescriptor
+            {
+                Format = TextureFormat.Rgba8Unorm, Dimension = TextureViewDimension.Dimension2D,
+                BaseMipLevel = (uint)j.Mip, MipLevelCount = 1, BaseArrayLayer = (uint)j.Layer, ArrayLayerCount = 1, Aspect = TextureAspect.All,
+            };
+            var view = _w.TextureCreateView((Texture*)tex[j.Chunk * 3 + j.Set], &vd);
+            temp.Add((nint)view);
+            var color = new RenderPassColorAttachment
+            {
+                View = view, DepthSlice = uint.MaxValue, LoadOp = LoadOp.Clear, StoreOp = StoreOp.Store, ClearValue = new WColor(0, 0, 0, 0),
+            };
+            var rp = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &color };
+            var pass = _w.CommandEncoderBeginRenderPass(enc, &rp);
+            _w.RenderPassEncoderSetPipeline(pass, pipe);
+            _w.RenderPassEncoderSetBindGroup(pass, 0, groups[j.Set], 0, null);
+            _w.RenderPassEncoderDraw(pass, 3, 1, 0, (uint)k);
+            _w.RenderPassEncoderEnd(pass);
+            _w.RenderPassEncoderRelease(pass);
+        }
+        var cmd = _w.CommandEncoderFinish(enc, null);
+        _w.QueueSubmit(_queue, 1, &cmd);
+        _w.CommandBufferRelease(cmd);
+        _w.CommandEncoderRelease(enc);
+        foreach (var v in temp) _w.TextureViewRelease((TextureView*)v);
+        BenchHost.Trace($"variants: {chunks} × 3 × {src.Layers} @ {size}, {jobs.Length} draws");
+        Check();
+        return views;
+    }
+
+    private void DrawGroups(RenderPassEncoder* pass, bool scene = false)
+    {
+        int chunk = -1;
         foreach (var g in _groups)
         {
             if (g.Count == 0) continue;
+            if (scene && g.Chunk != chunk) _w.RenderPassEncoderSetBindGroup(pass, 0, (BindGroup*)_sceneBgs[chunk = g.Chunk], 0, null);
             var m = _meshes[g.Mesh];
             _w.RenderPassEncoderSetVertexBuffer(pass, 0, (WBuffer*)m.Vb, 0, m.VbSize);
             _w.RenderPassEncoderSetIndexBuffer(pass, (WBuffer*)m.Ib, IndexFormat.Uint32, 0, m.IbSize);
@@ -513,8 +586,7 @@ internal sealed unsafe class WgpuRenderer(GfxApi api) : IRenderer
         _w.RenderPassEncoderSetBindGroup(pass, 0, _skyBg, 0, null);
         _w.RenderPassEncoderDraw(pass, 3, 1, 0, 0);
         _w.RenderPassEncoderSetPipeline(pass, _scenePipe);
-        _w.RenderPassEncoderSetBindGroup(pass, 0, _sceneBg, 0, null);
-        DrawGroups(pass);
+        DrawGroups(pass, scene: true);
         _w.RenderPassEncoderEnd(pass);
         _w.RenderPassEncoderRelease(pass);
 

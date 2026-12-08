@@ -12,16 +12,29 @@ public sealed record BenchPreset(
     int ShadowSize,      // сторона карты теней
     int ShadowTaps,      // выборок на пиксель при мягких тенях
     int Lights,          // точечных источников света на каждый пиксель
-    int TextureSize,     // сторона текстур материалов
-    float Density)       // множитель числа объектов сцены
+    int TextureSize,     // сторона текстур материалов (создаются видеокартой)
+    float Density,       // множитель числа объектов сцены
+    int Chunks)          // уникальных вариантов материалов — основной расход видеопамяти
 {
     public static readonly BenchPreset[] All =
     [
-        new("1080p-medium", 1920, 1080, 2048, 8, 48, 1024, 0.6f),
-        new("1080p-high", 1920, 1080, 4096, 16, 96, 1024, 1f),
-        new("1440p-high", 2560, 1440, 4096, 16, 96, 1024, 1f),
-        new("4k-optimized", 3840, 2160, 4096, 16, 128, 1024, 1f),
+        new("1080p-medium", 1920, 1080, 2048, 8, 48, 1024, 0.6f, 2),
+        new("1080p-high", 1920, 1080, 4096, 16, 96, 2048, 1f, 4),
+        new("1440p-high", 2560, 1440, 4096, 16, 96, 2048, 1f, 6),
+        new("4k-optimized", 3840, 2160, 4096, 16, 128, 4096, 1f, 3),
+        new("8k-optimized", 7680, 4320, 4096, 16, 128, 4096, 1f, 4),
+        new("vram-16", 3840, 2160, 8192, 24, 192, 4096, 1f, 7),
     ];
+
+    /// <summary>Оценка занятой видеопамяти, байт: варианты материалов, цели отрисовки, тени, исходные текстуры.</summary>
+    public ulong VramEstimate()
+    {
+        ulong tex = MaterialVariants.BytesPerChunk(TextureSize, 8) * (ulong)Chunks;
+        ulong src = MaterialVariants.BytesPerChunk(1024, 8);
+        ulong targets = (ulong)Width * (ulong)Height * (8 + 4 + 4);   // HDR + глубина + снимок/вывод
+        ulong shadow = (ulong)ShadowSize * (ulong)ShadowSize * 4;
+        return tex + src + targets + shadow + 64UL * 1024 * 1024;     // + сетки, буферы, запас
+    }
 
     public static BenchPreset Get(string id) => All.FirstOrDefault(p => p.Id == id) ?? All[1];
 }

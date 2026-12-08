@@ -279,4 +279,79 @@ internal static class ShadersWgsl
             return vec4<f32>(c, 1.0);
         }
         """;
+
+    /// <summary>Создание вариантов материалов (как ShadersHlsl.Gen). Параметры — в массиве, индекс — номер экземпляра.</summary>
+    public const string Gen = """
+        struct GenP { g0: vec4<f32>, g1: vec4<f32>, };
+        @group(0) @binding(0) var<storage, read> P: array<GenP>;
+        @group(0) @binding(1) var src: texture_2d_array<f32>;
+        @group(0) @binding(2) var wrap: sampler;
+
+        struct GOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) @interpolate(flat) id: u32, };
+
+        @vertex
+        fn vsGen(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> GOut {
+            var o: GOut;
+            let p = vec2<f32>(f32((vid << 1u) & 2u), f32(vid & 2u));
+            o.uv = p;
+            o.pos = vec4<f32>(p * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
+            o.id = iid;
+            return o;
+        }
+
+        fn H(p: vec2<f32>, s: f32) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7)) + s * 17.31) * 43758.5453); }
+
+        fn wrapi(i: vec2<f32>, period: f32) -> vec2<f32> { return i - period * floor(i / period); }
+
+        fn VN(uv: vec2<f32>, period: f32, s: f32) -> f32 {
+            let p = uv * period;
+            let i = floor(p);
+            let f = p - i;
+            let u = f * f * (3.0 - 2.0 * f);
+            let a = H(wrapi(i, period), s);
+            let b = H(wrapi(i + vec2<f32>(1.0, 0.0), period), s);
+            let c = H(wrapi(i + vec2<f32>(0.0, 1.0), period), s);
+            let d = H(wrapi(i + vec2<f32>(1.0, 1.0), period), s);
+            return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
+        @fragment
+        fn fsGen(i: GOut) -> @location(0) vec4<f32> {
+            let G0 = P[i.id].g0;
+            let G1 = P[i.id].g1;
+            let seed = G0.x;
+            let set = i32(G0.y + 0.5);
+            let uv = fract(i.uv);
+            var suv = fract(uv + vec2<f32>(H(vec2<f32>(seed, 1.0), 3.0), H(vec2<f32>(seed, 2.0), 5.0)));
+            if (G1.z > 0.5) { suv.x = 1.0 - suv.x; }
+            let s = textureSampleLevel(src, wrap, suv, i32(G0.z + 0.5), G0.w);
+
+            let amp256 = clamp(G1.x / (256.0 * 3.0) - 1.0, 0.0, 1.0);
+            let amp512 = clamp(G1.x / (512.0 * 3.0) - 1.0, 0.0, 1.0);
+            let g = VN(uv, 4.0, seed) * 0.6 + VN(uv, 8.0, seed + 1.0) * 0.3 + VN(uv, 16.0, seed + 2.0) * 0.1;
+            let grime = smoothstep(0.45, 0.85, g) * (0.35 + 0.4 * H(vec2<f32>(seed, 4.0), 1.0));
+            let det = (VN(uv, 256.0, seed + 7.0) - 0.5) * amp256 + (VN(uv, 512.0, seed + 9.0) - 0.5) * 0.6 * amp512;
+
+            if (set == 0) {
+                let tint = vec3<f32>(1.0) + (vec3<f32>(H(vec2<f32>(seed, 5.0), 1.0), H(vec2<f32>(seed, 6.0), 1.0), H(vec2<f32>(seed, 7.0), 1.0)) - vec3<f32>(0.5)) * 0.16;
+                var c = s.rgb * tint * (1.0 + det * 0.18);
+                c = mix(c, c * vec3<f32>(0.55, 0.5, 0.45), grime * (1.0 - s.a));
+                return vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), s.a);
+            }
+            if (set == 1) {
+                var n = s.xyz * 2.0 - vec3<f32>(1.0);
+                if (G1.z > 0.5) { n.x = -n.x; }
+                let e = 1.0 / 512.0;
+                let h0 = VN(uv, 512.0, seed + 9.0);
+                let hx = VN(fract(uv + vec2<f32>(e, 0.0)), 512.0, seed + 9.0);
+                let hy = VN(fract(uv + vec2<f32>(0.0, e)), 512.0, seed + 9.0);
+                n = vec3<f32>(n.xy + vec2<f32>(h0 - hx, h0 - hy) * 1.4 * amp512, n.z);
+                return vec4<f32>(normalize(n) * 0.5 + vec3<f32>(0.5), 1.0);
+            }
+            var orm = s.xyz;
+            orm.x = orm.x * (1.0 - grime * 0.25);
+            orm.y = clamp(orm.y + grime * 0.2 + det * 0.15, 0.0, 1.0);
+            return vec4<f32>(orm, s.a);
+        }
+        """;
 }

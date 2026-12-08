@@ -255,4 +255,81 @@ internal static class ShadersHlsl
             return float4(c, 1);
         }
         """;
+
+    /// <summary>
+    /// Создание вариантов материалов на видеокарте: из исходных текстур 1024 получаются уникальные
+    /// бесшовные варианты 2K/4K (сдвиг, зеркало, оттенок, грязь, мелкая детализация). Так тест
+    /// заполняет видеопамять, не увеличивая размер программы. Каждый мип рисуется отдельно.
+    /// </summary>
+    public const string Gen = """
+        cbuffer GenCb : register(b0) { float4 G0; float4 G1; };
+        // G0: зерно, набор (0 цвет, 1 нормали, 2 ORM), слой, уровень детализации исходника
+        // G1: сторона мипа в пикселях, номер варианта, зеркало (0/1), —
+        Texture2DArray<float4> Src : register(t0);
+        SamplerState Wrap : register(s0);
+
+        struct GOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+
+        GOut VSGen(uint id : SV_VertexID)
+        {
+            GOut o;
+            float2 p = float2((id << 1) & 2, id & 2);
+            o.uv = p;
+            o.pos = float4(p * float2(2, -2) + float2(-1, 1), 0, 1);
+            return o;
+        }
+
+        float H(float2 p, float s) { return frac(sin(dot(p, float2(127.1, 311.7)) + s * 17.31) * 43758.5453); }
+
+        // Бесшовный шум: решётка замкнута с периодом period
+        float VN(float2 uv, float period, float s)
+        {
+            float2 p = uv * period;
+            float2 i = floor(p), f = p - i;
+            float2 u = f * f * (3 - 2 * f);
+            float a = H(fmod(i, period), s), b = H(fmod(i + float2(1, 0), period), s);
+            float c = H(fmod(i + float2(0, 1), period), s), d = H(fmod(i + float2(1, 1), period), s);
+            return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+        }
+
+        // Детали мельче пикселя мипа гасим, чтобы не было ряби
+        float Amp(float cells) { return saturate(G1.x / (cells * 3.0) - 1.0); }
+
+        float4 PSGen(GOut i) : SV_Target
+        {
+            float seed = G0.x;
+            int set = (int)(G0.y + 0.5);
+            float2 uv = frac(i.uv);
+            float2 suv = frac(uv + float2(H(float2(seed, 1), 3), H(float2(seed, 2), 5)));
+            if (G1.z > 0.5) suv.x = 1 - suv.x;
+            float4 src = Src.SampleLevel(Wrap, float3(suv, G0.z), G0.w);
+
+            float g = VN(uv, 4, seed) * 0.6 + VN(uv, 8, seed + 1) * 0.3 + VN(uv, 16, seed + 2) * 0.1;
+            float grime = smoothstep(0.45, 0.85, g) * (0.35 + 0.4 * H(float2(seed, 4), 1));
+            float det = (VN(uv, 256, seed + 7) - 0.5) * Amp(256) + (VN(uv, 512, seed + 9) - 0.5) * 0.6 * Amp(512);
+
+            if (set == 0)
+            {
+                float3 tint = 1 + (float3(H(float2(seed, 5), 1), H(float2(seed, 6), 1), H(float2(seed, 7), 1)) - 0.5) * 0.16;
+                float3 c = src.rgb * tint * (1 + det * 0.18);
+                c = lerp(c, c * float3(0.55, 0.5, 0.45), grime * (1 - src.a));
+                return float4(saturate(c), src.a);
+            }
+            if (set == 1)
+            {
+                float3 n = src.xyz * 2 - 1;
+                if (G1.z > 0.5) n.x = -n.x;
+                float e = 1.0 / 512;
+                float h0 = VN(uv, 512, seed + 9);
+                float hx = VN(frac(uv + float2(e, 0)), 512, seed + 9);
+                float hy = VN(frac(uv + float2(0, e)), 512, seed + 9);
+                n.xy += float2(h0 - hx, h0 - hy) * 1.4 * Amp(512);
+                return float4(normalize(n) * 0.5 + 0.5, 1);
+            }
+            float3 orm = src.xyz;
+            orm.x *= 1 - grime * 0.25;
+            orm.y = saturate(orm.y + grime * 0.2 + det * 0.15);
+            return float4(orm, src.a);
+        }
+        """;
 }

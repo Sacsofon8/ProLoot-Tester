@@ -19,7 +19,7 @@ namespace ProLootTester.Pages;
 public sealed class GameBenchPage : UserControl
 {
     private readonly WrapPanel _apis = new();
-    private readonly ComboBox _preset = new() { MinWidth = 260 };
+    private readonly ComboBox _preset = new() { MinWidth = 420 };
     private readonly CheckBox _windowed = new();
     private readonly Button _start;
     private readonly TextBlock _status = new() { FontSize = 13, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap };
@@ -106,7 +106,8 @@ public sealed class GameBenchPage : UserControl
     private void UpdateTexts()
     {
         var idx = _preset.SelectedIndex;
-        _preset.ItemsSource = BenchPreset.All.Select(p => $"{Loc.T("Preset_" + p.Id)} · {p.Width} × {p.Height}").ToList();
+        _preset.ItemsSource = BenchPreset.All.Select(p =>
+            $"{Loc.T("Preset_" + p.Id)} · {p.Width} × {p.Height} · {string.Format(Loc.T("Game3DVramNeed"), (p.VramEstimate() / (1024.0 * 1024 * 1024)).ToString("0.0"))}").ToList();
         _preset.SelectedIndex = idx < 0 ? 1 : idx;
         if (_history.Children.Count == 0) _history.Children.Add(Ui.Text("Game3DNoRuns", 13, Palette.Muted));
     }

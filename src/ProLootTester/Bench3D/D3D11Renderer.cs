@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Vortice.D3DCompiler;
 using Vortice.Direct3D;
@@ -196,13 +197,74 @@ internal sealed unsafe class D3D11Renderer : IRenderer
             foreach (var h in handles) h.Free();
             _texSrv[s] = _dev.CreateShaderResourceView(_tex[s]);
         }
+        GenerateVariants(t);
     }
+
+    // Варианты материалов: [вариант × 3 + набор]
+    private ID3D11Texture2D[] _gen = [];
+    private ID3D11ShaderResourceView[] _genSrv = [];
+
+    private void GenerateVariants(TextureSet src)
+    {
+        int size = _preset.TextureSize, chunks = Math.Max(1, _preset.Chunks), mips = MaterialVariants.Mips(size);
+        _gen = new ID3D11Texture2D[chunks * 3];
+        _genSrv = new ID3D11ShaderResourceView[chunks * 3];
+        for (int i = 0; i < _gen.Length; i++)
+        {
+            _gen[i] = _dev.CreateTexture2D(new Texture2DDescription(Format.R8G8B8A8_UNorm, (uint)size, (uint)size, (uint)src.Layers, (uint)mips,
+                BindFlags.ShaderResource | BindFlags.RenderTarget));
+            _genSrv[i] = _dev.CreateShaderResourceView(_gen[i]);
+        }
+
+        using var vs = _dev.CreateVertexShader(Compile(ShadersHlsl.Gen, "VSGen", "vs_5_0").Span);
+        using var ps = _dev.CreatePixelShader(Compile(ShadersHlsl.Gen, "PSGen", "ps_5_0").Span);
+        using var cb = _dev.CreateBuffer(new BufferDescription(32, BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
+        using var wrap = _dev.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Wrap, TextureAddressMode.Wrap, TextureAddressMode.Wrap, 0, 1, ComparisonFunction.Never, new Color4(0, 0, 0, 0), 0, float.MaxValue));
+        _ctx.IASetInputLayout(null);
+        _ctx.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+        _ctx.VSSetShader(vs);
+        _ctx.PSSetShader(ps);
+        _ctx.PSSetConstantBuffer(0, cb);
+        _ctx.PSSetSampler(0, wrap);
+        _ctx.RSSetState(_raster);
+        _ctx.OMSetDepthStencilState(_depthOff);
+        int n = 0;
+        foreach (var job in MaterialVariants.Jobs(chunks, size, src.Layers, src.Size))
+        {
+            var target = _gen[job.Chunk * 3 + job.Set];
+            var rd = new RenderTargetViewDescription { Format = Format.R8G8B8A8_UNorm };
+            SetEnum(ref rd.ViewDimension, 5); // TEXTURE2DARRAY
+            rd.Texture2DArray.MipSlice = (uint)job.Mip;
+            rd.Texture2DArray.FirstArraySlice = (uint)job.Layer;
+            rd.Texture2DArray.ArraySize = 1;
+            using var rtv = _dev.CreateRenderTargetView(target, rd);
+            Write(cb, new GenConstants { G0 = job.G0, G1 = job.G1 });
+            _ctx.PSSetShaderResource(0, _texSrv[job.Set]);
+            _ctx.OMSetRenderTargets(rtv);
+            _ctx.RSSetViewport(0, 0, job.Size, job.Size);
+            _ctx.Draw(3, 0);
+            if (++n % 256 == 0) _ctx.Flush();
+        }
+        _ctx.OMSetRenderTargets((ID3D11RenderTargetView)null!);
+        _ctx.PSSetShaderResource(0, null!);
+        _ctx.Flush();
+        BenchHost.Trace($"variants: {chunks} × 3 × {src.Layers} @ {size}, {n} draws");
+    }
+
+    private static void SetEnum<T>(ref T field, int value) where T : unmanaged, Enum => Unsafe.As<T, int>(ref field) = value;
 
     private void Write<T>(ID3D11Buffer buffer, in T value) where T : unmanaged
     {
         var map = _ctx.Map(buffer, 0, MapMode.WriteDiscard, D3DMapFlags.None);
         *(T*)map.DataPointer = value;
         _ctx.Unmap(buffer, 0);
+    }
+
+    private void BindChunk(int c)
+    {
+        _ctx.PSSetShaderResource(2, _genSrv[c * 3]);
+        _ctx.PSSetShaderResource(3, _genSrv[c * 3 + 1]);
+        _ctx.PSSetShaderResource(4, _genSrv[c * 3 + 2]);
     }
 
     private void DrawScene(bool shadow)
@@ -219,16 +281,16 @@ internal sealed unsafe class D3D11Renderer : IRenderer
             _ctx.PSSetShader(_psMain);
             _ctx.PSSetConstantBuffer(0, _frameCb);
             _ctx.PSSetShaderResource(1, _lightSrv);
-            _ctx.PSSetShaderResource(2, _texSrv[0]);
-            _ctx.PSSetShaderResource(3, _texSrv[1]);
-            _ctx.PSSetShaderResource(4, _texSrv[2]);
+            BindChunk(0);
             _ctx.PSSetShaderResource(5, _shadowSrv);
             _ctx.PSSetSampler(0, _aniso);
             _ctx.PSSetSampler(1, _cmp);
         }
+        int chunk = 0;
         foreach (var g in _groups)
         {
             if (g.Count == 0) continue;
+            if (!shadow && g.Chunk != chunk) BindChunk(chunk = g.Chunk);
             var (vb, ib, count) = _meshes[g.Mesh];
             Write(_drawCb, new System.Numerics.Vector4(BitConverter.Int32BitsToSingle(g.FirstInstance), 0, 0, 0));
             _ctx.IASetVertexBuffer(0, vb, 32, 0);
@@ -311,6 +373,8 @@ internal sealed unsafe class D3D11Renderer : IRenderer
     {
         _ctx?.ClearState();
         foreach (var (vb, ib, _) in _meshes) { vb.Dispose(); ib.Dispose(); }
+        foreach (var t in _genSrv) t?.Dispose();
+        foreach (var t in _gen) t?.Dispose();
         foreach (var t in _texSrv) t?.Dispose();
         foreach (var t in _tex) t?.Dispose();
         _overlaySrv?.Dispose();

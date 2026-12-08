@@ -76,7 +76,7 @@ public sealed class MeshData
 }
 
 /// <summary>Группа отрисовки: одна сетка, непрерывный диапазон объектов.</summary>
-public readonly record struct DrawGroup(int Mesh, int FirstInstance, int Count);
+public readonly record struct DrawGroup(int Mesh, int FirstInstance, int Count, int Chunk = 0);
 
 /// <summary>Материал в виде трёх наборов текстур (слоёв массива) с мип-уровнями, RGBA8.</summary>
 public sealed class TextureSet
@@ -114,7 +114,7 @@ public sealed class Scene
         s.Meshes.Add(Rock(3));
         s.Meshes.Add(Terrain(160, WorldSize));
         s.Populate(preset);
-        s.Textures = ProceduralTextures.Generate(preset.TextureSize);
+        s.Textures = ProceduralTextures.Generate(1024); // исходники; варианты нужного размера делает видеокарта
         s.Path = CameraPath();
         return s;
     }
@@ -322,13 +322,21 @@ public sealed class Scene
             byMesh[MeshRock].Add(InstanceData.From(m, MatRock, 0.35f, 0, F(), Gray(0.75f + F() * 0.35f)));
         }
 
-        // Склейка по сеткам: каждая сетка — одна группа объектов
+        // Склейка: группа = сетка × вариант материалов. Объекты распределены по вариантам вперемешку,
+        // поэтому на маршруте видны все варианты и вся выделенная видеопамять действительно читается
         var all = new List<InstanceData>();
         var groups = new List<DrawGroup>();
+        int chunks = Math.Max(1, preset.Chunks);
         for (int m = 0; m < 4; m++)
         {
-            groups.Add(new DrawGroup(m, all.Count, byMesh[m].Count));
-            all.AddRange(byMesh[m]);
+            var list = byMesh[m];
+            for (int c = 0; c < chunks; c++)
+            {
+                int start = all.Count;
+                for (int k = 0; k < list.Count; k++)
+                    if ((int)(unchecked((uint)k * 2654435761u) >> 8) % chunks == c) all.Add(list[k]);
+                if (all.Count > start) groups.Add(new DrawGroup(m, start, all.Count - start, c));
+            }
         }
         Instances = [.. all];
         Groups = [.. groups];
