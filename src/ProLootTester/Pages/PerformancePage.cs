@@ -140,6 +140,22 @@ public sealed class PerformancePage : UserControl
         tiles.Children.Add(Tile("TileMemLatency", _tileLatency, Small("UnitNs")));
         tiles.Children.Add(Tile("TileDiskSeq", _tileDisk, _tileDiskSub));
 
+        // До первого прогона вместо сетки прочерков — что будет измерено и сколько это займёт
+        var preList = new StackPanel { Spacing = 8 };
+        foreach (var (glyph, key) in new[] { (Glyphs.Cpu, "TileCpuSingle"), (Glyphs.Cpu, "TileCpuMulti"), (Glyphs.Gpu, "TileGpu"),
+                                             (Glyphs.Ram, "TileMemRead"), (Glyphs.Ram, "TileMemLatency"), (Glyphs.Storage, "TileDiskSeq") })
+        {
+            var name = Ui.Text(key, 14);
+            name.VerticalAlignment = VerticalAlignment.Center;
+            preList.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { Ui.Icon(glyph, 16, Palette.Dim), name } });
+        }
+        _preRun = Ui.Card(new StackPanel
+        {
+            Spacing = 16,
+            Children = { Ui.Text("PerfPreTitle", 16, weight: FontWeight.Medium), preList, Ui.Text("PerfPreTime", 13, Palette.Muted) },
+        });
+        _tilesGrid = tiles;
+
         var cpuCard = Ui.Card(new StackPanel
         {
             Spacing = 8,
@@ -225,7 +241,7 @@ public sealed class PerformancePage : UserControl
             Content = new StackPanel
             {
                 Margin = new Thickness(32, 32, 32, 32),
-                Children = { header, options, tiles, _progress, _thermal, cards, cards2, rankCard, note },
+                Children = { header, options, _preRun, tiles, _progress, _thermal, cards, cards2, rankCard, note },
             },
         };
 
@@ -474,11 +490,18 @@ public sealed class PerformancePage : UserControl
 
     // ---------- Отображение ----------
 
+    private UniformGrid _tilesGrid = null!;
+    private Border _preRun = null!;
+
     private void Render()
     {
         var c = CultureInfo.CurrentCulture;
         var threads = Environment.ProcessorCount;
 
+        bool any = PerfResults.CpuSingle != null || PerfResults.CpuMulti != null || PerfResults.Gpu != null
+                   || PerfResults.Memory != null || PerfResults.Disk != null || _cts != null;
+        _tilesGrid.IsVisible = any;
+        _preRun.IsVisible = !any;
         _tileSingle.Text = PerfResults.CpuSingle is double s ? s.ToString("N0", c) : "—";
         _tileMulti.Text = PerfResults.CpuMulti is double m ? m.ToString("N0", c) : "—";
         _tileMultiSub.Text = $"{Loc.T("PointsUnit")} · {string.Format(Loc.T("ThreadsFmt"), threads)}";

@@ -46,7 +46,7 @@ public sealed class SystemPage : UserControl
             Children = { Ui.IconBadge(Glyphs.System, 44), Ui.PageTitle("NavSystem", "SystemSubtitle") },
         });
 
-        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,14,*") };
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
         Grid.SetColumn(_right, 2);
         columns.Children.Add(_left);
         columns.Children.Add(_right);

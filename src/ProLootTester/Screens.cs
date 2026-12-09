@@ -12,13 +12,14 @@ namespace ProLootTester;
 /// </summary>
 internal static class Screens
 {
-    public static int Run(string dir, string lang)
+    public static int Run(string dir, string lang, string theme)
     {
         AppBuilder.Configure<App>()
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .SetupWithoutStarting();
         Loc.Set(lang);
+        UI.Theme.Set(theme == "light" ? UI.ThemeMode.Light : UI.ThemeMode.Dark, save: false);
         Directory.CreateDirectory(dir);
 
         var w = new MainWindow { Width = 1280, Height = 800 };

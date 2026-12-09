@@ -94,11 +94,7 @@ public sealed class BatteryPage : UserControl
             Children = { Ui.IconBadge(Glyphs.Battery, 44), Ui.PageTitle("NavBattery", "BatSubtitle") },
         });
 
-        _noBattery = Ui.Card(new StackPanel
-        {
-            Spacing = 8,
-            Children = { Ui.Text("NoBattery", 16, weight: FontWeight.Medium), Ui.Text("BatNoBatteryHint", 13, Palette.Muted) },
-        });
+        _noBattery = Ui.EmptyState(Glyphs.Battery, "NoBattery", "BatNoBatteryHint");
         _noBattery.IsVisible = false;
 
         // Состояние

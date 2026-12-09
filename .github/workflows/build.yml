@@ -49,11 +49,13 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          $p = Start-Process -FilePath "out\ProLootTester.exe" -ArgumentList "--screens ui-screens ru" -PassThru -RedirectStandardOutput ui.out -RedirectStandardError ui.err
-          if (-not $p.WaitForExit(300000)) { $p.Kill(); "timeout" }
-          "exit $($p.ExitCode)"
-          Get-Content ui.out, ui.err -ErrorAction SilentlyContinue | Select-Object -First 60
-          Get-ChildItem ui-screens -Filter *.png | ForEach-Object { "UISHOT-$($_.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) }
+          foreach ($t in @("dark", "light")) {
+            $p = Start-Process -FilePath "out\ProLootTester.exe" -ArgumentList "--screens ui-$t ru $t" -PassThru -RedirectStandardOutput "ui-$t.out" -RedirectStandardError "ui-$t.err"
+            if (-not $p.WaitForExit(300000)) { $p.Kill(); "timeout" }
+            "----- $t (exit $($p.ExitCode)) -----"
+            Get-Content "ui-$t.out", "ui-$t.err" -ErrorAction SilentlyContinue | Select-Object -First 40
+            Get-ChildItem "ui-$t" -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object { "UISHOT-$t-$($_.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) }
+          }
 
       - name: 3D test (Windows, WARP)
         shell: pwsh

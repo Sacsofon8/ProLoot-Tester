@@ -22,22 +22,28 @@
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="4,0,0,24">
           <Image Source="/Assets/logo.png" Width="32" Height="32" />
           <StackPanel VerticalAlignment="Center" Spacing="0">
-            <TextBlock FontSize="17" FontWeight="SemiBold" LineHeight="20"><Run Text="PRO" /><Run Text="LOOT" Foreground="{StaticResource AccentBrush}" /></TextBlock>
+            <TextBlock FontSize="17" FontWeight="SemiBold" LineHeight="20"><Run Text="PRO" /><Run Text="LOOT" Foreground="{StaticResource AccentInkBrush}" /></TextBlock>
             <TextBlock x:Name="TaglineText" FontSize="12" LineHeight="16" Foreground="{StaticResource DimBrush}" />
           </StackPanel>
         </StackPanel>
 
-        <!-- Язык, ссылки на сайт и группу, версия -->
+        <!-- Ссылки на сайт и группу, тема; язык и версия -->
         <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="4,12,4,0">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <StackPanel x:Name="LinksPanel" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+            <Border Grid.Column="2" Background="{StaticResource CardBrush}" CornerRadius="8" Padding="2"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+              <StackPanel x:Name="ThemePanel" Orientation="Horizontal" Spacing="2" />
+            </Border>
+          </Grid>
           <Grid ColumnDefinitions="Auto,*">
-            <StackPanel x:Name="LinksPanel" Orientation="Horizontal" Spacing="4" />
+            <Border Background="{StaticResource CardBrush}" CornerRadius="8" Padding="2"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+              <StackPanel x:Name="LanguagePanel" Orientation="Horizontal" Spacing="2" />
+            </Border>
             <TextBlock Grid.Column="1" x:Name="VersionText" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"
                        FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource DimBrush}" />
           </Grid>
-          <Border Background="{StaticResource CardBrush}" CornerRadius="8" Padding="2" HorizontalAlignment="Left"
-                  BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
-            <StackPanel x:Name="LanguagePanel" Orientation="Horizontal" Spacing="2" />
-          </Border>
           <TextBlock x:Name="LanguageLabel" IsVisible="False" />
         </StackPanel>
 

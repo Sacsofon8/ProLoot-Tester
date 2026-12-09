@@ -32,6 +32,16 @@
     <SolidColorBrush x:Key="AccentTextBrush" Color="#1A1806" />
     <SolidColorBrush x:Key="NavHoverBrush" Color="#19191B" />
     <SolidColorBrush x:Key="NavActiveBrush" Color="#232325" />
+    <SolidColorBrush x:Key="AccentInkBrush" Color="#F1DC39" />
+    <SolidColorBrush x:Key="GhostHoverBrush" Color="#2A2A2D" />
+    <SolidColorBrush x:Key="GhostPressedBrush" Color="#1F1F21" />
+    <SolidColorBrush x:Key="PillActiveBorderBrush" Color="#40EDEDED" />
+    <SolidColorBrush x:Key="GoodBgBrush" Color="#1A4CC38A" />
+    <SolidColorBrush x:Key="GoodBorderBrush" Color="#664CC38A" />
+    <SolidColorBrush x:Key="GoodTextBrush" Color="#4CC38A" />
+    <SolidColorBrush x:Key="BadBgBrush" Color="#1AE5484D" />
+    <SolidColorBrush x:Key="BadBorderBrush" Color="#66E5484D" />
+    <SolidColorBrush x:Key="BadTextBrush" Color="#E5484D" />
   </Application.Resources>
 
   <Application.Styles>
@@ -39,6 +49,7 @@
       <FluentTheme.Palettes>
         <!-- Акцент темы (флажки, переключатели, ползунки) — светлый нейтральный, а не жёлтый -->
         <ColorPaletteResources x:Key="Dark" Accent="#D4D4D8" RegionColor="#141415" />
+        <ColorPaletteResources x:Key="Light" Accent="#3F3F46" RegionColor="#FAFAFA" />
       </FluentTheme.Palettes>
     </FluentTheme>
 
@@ -82,6 +93,25 @@
       <Setter Property="Background" Value="{StaticResource NavActiveBrush}" />
       <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <!-- Строки выбора режима (стресс-тесты): выбранная — ступень поверхности -->
+    <Style Selector="RadioButton.mode">
+      <Setter Property="Padding" Value="8,0,0,0" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="RadioButton.mode /template/ Border#RootBorder">
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="RadioButton.mode:pointerover /template/ Border#RootBorder">
+      <Setter Property="Background" Value="{StaticResource NavHoverBrush}" />
+    </Style>
+    <Style Selector="RadioButton.mode:checked /template/ Border#RootBorder">
+      <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
     </Style>
 
     <!-- Общие для кнопок: 36 px, радиус 8, без смены размера при наведении -->
@@ -134,12 +164,12 @@
       <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#2A2A2D" />
+      <Setter Property="Background" Value="{StaticResource GhostHoverBrush}" />
       <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
     </Style>
     <Style Selector="Button.ghost:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#1F1F21" />
+      <Setter Property="Background" Value="{StaticResource GhostPressedBrush}" />
     </Style>
     <Style Selector="Button.ghost:disabled">
       <Setter Property="Opacity" Value="0.5" />
@@ -171,6 +201,31 @@
     <Style Selector="Button.lang.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <!-- Переключатель темы: значки в сегменте, как у языка -->
+    <Style Selector="Button.theme">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource DimBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.theme:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.theme.active">
+      <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.theme.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
     </Style>
 
     <!-- Ссылки на сайт и группу: тихие строки, как пункты меню -->
@@ -209,7 +264,7 @@
     <Style Selector="Button.pill.active">
       <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="#40EDEDED" />
+      <Setter Property="BorderBrush" Value="{StaticResource PillActiveBorderBrush}" />
     </Style>
     <Style Selector="Button.pill.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource RaisedBrush}" />
@@ -231,22 +286,22 @@
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
     </Style>
     <Style Selector="Button.result.good-on">
-      <Setter Property="Background" Value="#1A4CC38A" />
-      <Setter Property="BorderBrush" Value="#664CC38A" />
-      <Setter Property="Foreground" Value="#4CC38A" />
+      <Setter Property="Background" Value="{StaticResource GoodBgBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource GoodBorderBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource GoodTextBrush}" />
     </Style>
     <Style Selector="Button.result.good-on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#244CC38A" />
-      <Setter Property="Foreground" Value="#4CC38A" />
+      <Setter Property="Background" Value="{StaticResource GoodBgBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource GoodTextBrush}" />
     </Style>
     <Style Selector="Button.result.bad-on">
-      <Setter Property="Background" Value="#1AE5484D" />
-      <Setter Property="BorderBrush" Value="#66E5484D" />
-      <Setter Property="Foreground" Value="#E5484D" />
+      <Setter Property="Background" Value="{StaticResource BadBgBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BadBorderBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource BadTextBrush}" />
     </Style>
     <Style Selector="Button.result.bad-on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#24E5484D" />
-      <Setter Property="Foreground" Value="#E5484D" />
+      <Setter Property="Background" Value="{StaticResource BadBgBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource BadTextBrush}" />
     </Style>
 
   </Application.Styles>

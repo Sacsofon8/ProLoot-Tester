@@ -47,8 +47,8 @@ public sealed class DisplayPage : UserControl
             },
         };
 
-        var tip = Ui.Text("ScreenHint", 13, Palette.Dim);
-        tip.Margin = new Thickness(2, 16, 0, 0);
+        var tip = Ui.KeyHints(("→", "ScreenHintNext"), ("←", "ScreenHintPrev"), ("Esc", "ScreenHintExit"));
+        tip.Margin = new Thickness(0, 16, 0, 0);
 
         Content = new ScrollViewer
         {

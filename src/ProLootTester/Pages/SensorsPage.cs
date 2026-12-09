@@ -24,6 +24,7 @@ public sealed class SensorsPage : UserControl
         public readonly TextBlock Value = new() { FontSize = 32, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono };
         public readonly TextBlock Source = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
         public readonly Sparkline Chart = new();
+        public Control Card = null!;
     }
 
     private sealed record RowRefs(TextBlock Value, TextBlock Min, TextBlock Max);
@@ -88,7 +89,7 @@ public sealed class SensorsPage : UserControl
         var tileGrid = new UniformGrid { Columns = 3, Margin = new Thickness(-6, 0, -6, 12) };
         foreach (var t in _tiles) tileGrid.Children.Add(BuildTile(t));
 
-        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,14,*") };
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
         Grid.SetColumn(_right, 2);
         columns.Children.Add(_left);
         columns.Children.Add(_right);
@@ -98,7 +99,7 @@ public sealed class SensorsPage : UserControl
             Content = new StackPanel
             {
                 Margin = new Thickness(32, 32, 32, 32),
-                Children = { header, _banners, tileGrid, _status, columns },
+                Children = { header, _banners, tileGrid, _unavailable, _status, columns },
             },
         };
 
@@ -166,20 +167,20 @@ public sealed class SensorsPage : UserControl
                     : Palette.Text;
             }
 
+        // Плитки без данных не показываем — они собираются в одну строку «Недоступно: …»
+        var missing = new List<string>();
         foreach (var t in _tiles)
         {
             var r = t.Pick(_last);
+            t.Card.IsVisible = r?.Value is float || _last.Count == 0;
+            if (_last.Count > 0 && r?.Value is not float) missing.Add(Loc.T(t.TitleKey));
             if (r?.Value is float v)
             {
                 var health = t.Rate(v);
                 t.Value.Text = Format(r.Type, v);
                 t.Value.Foreground = HealthBrush(health, Palette.Text);
-                t.Chart.SetColor(health switch
-                {
-                    Health.Warn => Palette.WarnColor,
-                    Health.Bad => Palette.BadColor,
-                    _ => Color.FromArgb(140, 0xED, 0xED, 0xED), // норма — нейтрально, цвет только у отклонений
-                });
+                if (health is Health.Warn or Health.Bad) t.Chart.SetColor(health == Health.Warn ? Palette.WarnColor : Palette.BadColor);
+                else t.Chart.SetNeutral(); // норма — нейтрально, цвет только у отклонений
                 t.Source.Text = SensorNames.Translate(r.Name);
             }
             else
@@ -191,7 +192,11 @@ public sealed class SensorsPage : UserControl
                     : "NoData");
             }
         }
+        _unavailable.Text = missing.Count > 0 ? Loc.T("SensorsUnavailable") + " " + string.Join(", ", missing.Select(m => m.ToLowerInvariant())) : "";
+        _unavailable.IsVisible = missing.Count > 0;
     }
+
+    private readonly TextBlock _unavailable = new() { FontSize = 13, Foreground = Palette.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16), IsVisible = false };
 
     /// <summary>
     /// В компактном виде скрываем служебные строки: десятки нулевых движков D3D,
@@ -312,7 +317,8 @@ public sealed class SensorsPage : UserControl
             Children = { title, t.Value, t.Source, new Border { Height = 6 }, t.Chart },
         });
         card.Margin = new Thickness(6, 0, 6, 12);
-        card.Padding = new Thickness(16, 12);
+        card.Padding = new Thickness(16);
+        t.Card = card;
         return card;
     }
 

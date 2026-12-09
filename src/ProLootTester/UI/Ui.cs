@@ -18,6 +18,57 @@ public static class Ui
         return icon;
     }
 
+    /// <summary>Пустое состояние: тихий значок, что случилось и что сделать.</summary>
+    public static Border EmptyState(string glyph, string titleKey, string textKey)
+    {
+        var icon = Icon(glyph, 32, Palette.Dim);
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        icon.Margin = new Thickness(0, 0, 0, 8);
+        var title = Text(titleKey, 16, Palette.Text, FontWeight.Medium);
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        title.TextAlignment = TextAlignment.Center;
+        var text = Text(textKey, 14, Palette.Muted);
+        text.HorizontalAlignment = HorizontalAlignment.Center;
+        text.TextAlignment = TextAlignment.Center;
+        text.MaxWidth = 440;
+        var card = Card(new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Children = { icon, title, text } });
+        card.Padding = new Thickness(32, 48);
+        return card;
+    }
+
+    /// <summary>Клавиша-подсказка: моноширинная подпись в рамке.</summary>
+    public static Border Keycap(string key) => new()
+    {
+        Background = Palette.Raised,
+        BorderBrush = Palette.Line,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(4),
+        Padding = new Thickness(6, 1),
+        MinWidth = 24,
+        VerticalAlignment = VerticalAlignment.Center,
+        Child = new TextBlock { Text = key, FontFamily = Palette.Mono, FontSize = 12, Foreground = Palette.Muted, HorizontalAlignment = HorizontalAlignment.Center },
+    };
+
+    /// <summary>Строка подсказок «клавиша — действие».</summary>
+    public static Control KeyHints(params (string Key, string TextKey)[] hints)
+    {
+        var row = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (var (key, textKey) in hints)
+        {
+            var t = Text(textKey, 13, Palette.Dim);
+            t.TextWrapping = TextWrapping.NoWrap;
+            t.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Margin = new Thickness(0, 0, 24, 8),
+                Children = { Keycap(key), t },
+            });
+        }
+        return row;
+    }
+
     /// <summary>Индикатор состояния, как светодиод на стенде: точка и текст.</summary>
     public static Control Status(string text, Color color, double fontSize = 13)
     {

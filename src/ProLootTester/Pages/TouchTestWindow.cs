@@ -43,9 +43,9 @@ public sealed class TouchTestWindow : Window
 internal sealed class TouchSurface : Control
 {
     private const double Cell = 48;
-    private static readonly IBrush CellOff = new SolidColorBrush(Color.Parse("#111112"));
-    private static readonly IBrush CellOn = new SolidColorBrush(Color.Parse("#2F6B4D"));
-    private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.Parse("#262628")), 1);
+    private static IBrush CellOff => Palette.Inset;
+    private static IBrush CellOn => Palette.GoodSoft;
+    private static IPen GridPen => new Pen(Palette.LineStrong, 1);
     private static readonly Color[] FingerColors =
     [
         Color.Parse("#F1DC39"), Color.Parse("#4ADE80"), Color.Parse("#60A5FA"), Color.Parse("#F472B6"), Color.Parse("#FB923C"),

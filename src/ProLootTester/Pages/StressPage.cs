@@ -164,35 +164,38 @@ public sealed class StressPage : UserControl
             Children = { Ui.IconBadge(Glyphs.Stress, 44), Ui.PageTitle("NavStress", "StressSubtitle") },
         });
 
-        // Выбор теста
-        var modes = new UniformGrid { Columns = 5, Margin = new Thickness(-6, 0, -6, 6) };
+        // Выбор теста: список «режим — что нагружает», выбранная строка — ступень поверхности
+        var modeList = new StackPanel { Spacing = 2 };
         foreach (var m in Modes)
         {
-            var title = Ui.Text(m.Title, 15, weight: FontWeight.Medium);
-            var desc = Ui.Text(m.Desc, 12, Palette.Muted);
+            var title = Ui.Text(m.Title, 14, weight: FontWeight.Medium);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            var desc = Ui.Text(m.Desc, 13, Palette.Muted);
+            desc.VerticalAlignment = VerticalAlignment.Center;
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,184,*") };
+            var icon = Ui.Icon(m.Glyph, 16, Palette.Dim);
+            Grid.SetColumn(title, 1);
+            Grid.SetColumn(desc, 2);
+            title.Margin = new Thickness(12, 0, 16, 0);
+            row.Children.Add(icon);
+            row.Children.Add(title);
+            row.Children.Add(desc);
             var rb = new RadioButton
             {
                 GroupName = "stress-mode",
                 IsChecked = m.Mode == Mode.Cpu,
                 Tag = m.Mode,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                Content = new StackPanel
-                {
-                    Spacing = 4,
-                    Children =
-                    {
-                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Ui.Icon(m.Glyph, 16, Palette.Dim), title } },
-                        desc,
-                    },
-                },
+                Content = row,
             };
+            rb.Classes.Add("mode");
             rb.IsEnabled = ModeAvailable(m.Mode);
             _modeButtons.Add(rb);
-            var card = Ui.Card(rb);
-            card.Margin = new Thickness(6, 0, 6, 8);
-            card.Padding = new Thickness(12, 12);
-            modes.Children.Add(card);
+            modeList.Children.Add(rb);
         }
+        var modes = Ui.Card(modeList);
+        modes.Padding = new Thickness(8);
+        modes.Margin = new Thickness(0, 0, 0, 12);
 
         // Параметры
         var durLabel = Ui.Text("StressDuration", 13, Palette.Muted);
@@ -203,15 +206,15 @@ public sealed class StressPage : UserControl
         {
             Orientation = Orientation.Horizontal,
             Spacing = 12,
-            Margin = new Thickness(2, 6, 0, 16),
+            Margin = new Thickness(0, 0, 0, 16),
             Children = { durLabel, _duration, _overheat },
         };
 
         // Датчики
         var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-6, 0, -6, 0) };
-        _sGpuTemp.SetColor(Color.FromArgb(140, 0xED, 0xED, 0xED));
-        _sGpuPower.SetColor(Color.FromArgb(140, 0xED, 0xED, 0xED));
-        _sGpuClock.SetColor(Color.FromArgb(140, 0xED, 0xED, 0xED));
+        _sGpuTemp.SetNeutral();
+        _sGpuPower.SetNeutral();
+        _sGpuClock.SetNeutral();
         tiles.Children.Add(Widgets.Tile("StressCpuTemp", _cpuTemp, _cpuTempSub, _sCpuTemp));
         tiles.Children.Add(Widgets.Tile("StressCpuPower", _cpuPower, _cpuPowerSub, _sCpuPower));
         tiles.Children.Add(Widgets.Tile("StressCpuClock", _cpuClock, _cpuClockSub, _sCpuClock));

@@ -19,14 +19,14 @@ public sealed class KeyboardPage : UserControl
 
     private const double U = 54; // размер 1 клавиши в пикселях до масштабирования
 
-    private static readonly IBrush IdleBg = new SolidColorBrush(Color.Parse("#1F1F21"));
-    private static readonly IBrush IdleBorder = new SolidColorBrush(Color.Parse("#2C2C2E"));
-    private static readonly IBrush IdleText = new SolidColorBrush(Color.Parse("#A1A1A6"));
-    private static readonly IBrush DoneBg = new SolidColorBrush(Color.Parse("#1D3328"));
-    private static readonly IBrush DoneBorder = new SolidColorBrush(Color.Parse("#4CC38A"));
-    private static readonly IBrush DoneText = new SolidColorBrush(Color.Parse("#EDEDED"));
-    private static readonly IBrush DownBg = new SolidColorBrush(Color.Parse("#F1DC39"));
-    private static readonly IBrush DownText = new SolidColorBrush(Color.Parse("#1A1806"));
+    private static IBrush IdleBg => Palette.Raised;
+    private static IBrush IdleBorder => Palette.LineStrong;
+    private static IBrush IdleText => Palette.Muted;
+    private static IBrush DoneBg => Palette.GoodSoft;
+    private static IBrush DoneBorder => new SolidColorBrush(Palette.GoodColor);
+    private static IBrush DoneText => Palette.Text;
+    private static IBrush DownBg => Palette.AccentFill;
+    private static IBrush DownText => Palette.OnAccent;
 
     private readonly Dictionary<string, Border> _keys = [];
     private readonly HashSet<string> _tested = [];

@@ -120,6 +120,32 @@ public partial class MainWindow : Window
             {
                 Loc.Set(code);
                 UpdateLanguageButtons();
+
+        // Тема: как в системе, светлая, тёмная
+        var themeButtons = new List<Button>();
+        foreach (var (mode, glyph, key) in new[] { (ThemeMode.System, "\uF102", "ThemeSystem"), (ThemeMode.Light, "\uE706", "ThemeLight"), (ThemeMode.Dark, "\uF101", "ThemeDark") })
+        {
+            var b = new Button { Content = Ui.Icon(glyph, 16), Tag = mode };
+            b.Classes.Add("theme");
+            ToolTip.SetTip(b, Loc.T(key));
+            Loc.Changed += () => ToolTip.SetTip(b, Loc.T(key));
+            b.Click += (_, _) => Theme.Set(mode);
+            themeButtons.Add(b);
+            ThemePanel.Children.Add(b);
+        }
+        void SyncTheme()
+        {
+            foreach (var b in themeButtons) Ui.SetClass(b, "active", (ThemeMode)b.Tag! == Theme.Mode);
+        }
+        SyncTheme();
+        Theme.Changed += () =>
+        {
+            SyncTheme();
+            Theme.ApplyCaption(this);
+            // Страницы не пересоздаём (идущий тест не прервётся): кисти палитры перекрашиваются на месте
+            if (PageHost.Content is Control page) page.InvalidateVisual();
+        };
+        Opened += (_, _) => Theme.ApplyCaption(this);
             };
             b.Tag = code;
             _langButtons.Add(b);
@@ -169,8 +195,11 @@ public partial class MainWindow : Window
     /// <summary>Пункты меню — для снимков разделов (<see cref="Screens"/>).</summary>
     internal List<RadioButton> NavItems => NavPanel.Children.OfType<RadioButton>().ToList();
 
+    private PageDef? _current;
+
     private void Show(PageDef def)
     {
+        _current = def;
         if (!_pages.TryGetValue(def.Key, out var page))
         {
             page = def.Create();

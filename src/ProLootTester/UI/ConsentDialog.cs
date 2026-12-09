@@ -23,7 +23,7 @@ public sealed class ConsentDialog : Window
         Height = 620;
         CanResize = true;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.Parse("#141415"));
+        Background = Palette.Page;
         Foreground = Palette.Text;
 
         var summary = new StackPanel { Spacing = 8 };

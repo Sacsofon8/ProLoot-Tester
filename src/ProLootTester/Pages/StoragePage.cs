@@ -36,6 +36,7 @@ public sealed class StoragePage : UserControl
     private readonly Border[,] _cells = new Border[DiskBenchmark.Tests.Length, 2];
     private readonly TextBlock[,] _cellMain = new TextBlock[DiskBenchmark.Tests.Length, 2];
     private readonly TextBlock[,] _cellSub = new TextBlock[DiskBenchmark.Tests.Length, 2];
+    private readonly Grid[,] _cellBar = new Grid[DiskBenchmark.Tests.Length, 2];
     private readonly BenchMeasure?[,] _results = new BenchMeasure?[DiskBenchmark.Tests.Length, 2];
     private string? _drive;
     private int _sizeIndex = 1;
@@ -60,7 +61,7 @@ public sealed class StoragePage : UserControl
             Children = { Ui.IconBadge(Glyphs.Storage, 44), Ui.PageTitle("NavStorage", "StorageSubtitle") },
         });
 
-        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,14,*") };
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
         Grid.SetColumn(_right, 2);
         columns.Children.Add(_left);
         columns.Children.Add(_right);
@@ -268,8 +269,7 @@ public sealed class StoragePage : UserControl
 
         var readHead = Ui.Text("BenchRead", 13, Palette.Muted, FontWeight.Medium);
         var writeHead = Ui.Text("BenchWrite", 13, Palette.Muted, FontWeight.Medium);
-        readHead.HorizontalAlignment = writeHead.HorizontalAlignment = HorizontalAlignment.Center;
-        readHead.Margin = writeHead.Margin = new Thickness(0, 0, 0, 8);
+        readHead.Margin = writeHead.Margin = new Thickness(12, 0, 0, 8);
         Grid.SetColumn(readHead, 1);
         Grid.SetColumn(writeHead, 2);
         table.Children.Add(readHead);
@@ -280,9 +280,9 @@ public sealed class StoragePage : UserControl
             var label = new TextBlock
             {
                 Text = DiskBenchmark.Tests[i].Id,
-                FontSize = 14,
-                FontWeight = FontWeight.Medium,
-                Foreground = Palette.Purple,
+                FontSize = 13,
+                FontFamily = Palette.Mono,
+                Foreground = Palette.Text,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             Grid.SetRow(label, i + 1);
@@ -290,19 +290,28 @@ public sealed class StoragePage : UserControl
 
             for (int w = 0; w < 2; w++)
             {
-                var main = new TextBlock { FontSize = 24, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono, HorizontalAlignment = HorizontalAlignment.Center };
-                var sub = new TextBlock { FontSize = 11, Foreground = Palette.Dim, HorizontalAlignment = HorizontalAlignment.Center };
+                // Строка таблицы: значение, подпись и тонкая полоса относительно лучшего результата прогона
+                var main = new TextBlock { FontSize = 20, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono };
+                var sub = new TextBlock { FontSize = 12, Foreground = Palette.Dim, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 2) };
+                var head = new StackPanel { Orientation = Orientation.Horizontal, Children = { main, sub } };
+                var bar = new Grid
+                {
+                    Height = 4,
+                    ColumnDefinitions = new ColumnDefinitions("0*,1*"),
+                    Children = { new Border { Background = new SolidColorBrush(Palette.TextColor, 0.6), CornerRadius = new CornerRadius(2) } },
+                };
+                var track = new Border { Background = Palette.Raised, CornerRadius = new CornerRadius(2), Child = bar };
                 var cell = new Border
                 {
-                    Margin = new Thickness(6, 4),
-                    Padding = new Thickness(12, 12),
-                    CornerRadius = new CornerRadius(10),
-                    BorderThickness = new Thickness(1),
-                    Child = new StackPanel { Spacing = 2, Children = { main, sub } },
+                    Margin = new Thickness(4, 0),
+                    Padding = new Thickness(8, 12),
+                    CornerRadius = new CornerRadius(8),
+                    Child = new StackPanel { Spacing = 8, Children = { head, track } },
                 };
                 _cells[i, w] = cell;
                 _cellMain[i, w] = main;
                 _cellSub[i, w] = sub;
+                _cellBar[i, w] = bar;
                 Grid.SetRow(cell, i + 1);
                 Grid.SetColumn(cell, w + 1);
                 table.Children.Add(cell);
@@ -383,8 +392,16 @@ public sealed class StoragePage : UserControl
                 var cell = _cells[i, w];
                 if (cell == null) continue;
                 var active = _cts != null && _runningIndex == i && _runningWrite == (w == 1);
-                cell.Background = active ? Palette.Raised : Palette.Card;
-                cell.BorderBrush = active ? new SolidColorBrush(Color.FromArgb(0x40, 0xED, 0xED, 0xED)) : Palette.Line;
+                cell.Background = active ? Palette.Raised : Brushes.Transparent;
+                double best = 0;
+                foreach (var r in _results) if (r != null) best = Math.Max(best, r.MBps);
+                double f = _results[i, w] is { } rr && best > 0 ? Math.Clamp(rr.MBps / best, 0.005, 1) : 0;
+                var bar = _cellBar[i, w];
+                bar.ColumnDefinitions[0].Width = new GridLength(f, GridUnitType.Star);
+                bar.ColumnDefinitions[1].Width = new GridLength(1 - f, GridUnitType.Star);
+                // Акцент — только у последовательного чтения, главной цифры накопителя
+                if (bar.Children[0] is Border fill)
+                    fill.Background = i == 0 && w == 0 ? Palette.Accent : new SolidColorBrush(Palette.TextColor, 0.6);
 
                 var m = _results[i, w];
                 if (m == null)
@@ -393,6 +410,7 @@ public sealed class StoragePage : UserControl
                     _cellMain[i, w].Foreground = Palette.Dim;
                     _cellSub[i, w].Text = Loc.T("UnitMBsLong");
                 }
+
                 else
                 {
                     _cellMain[i, w].Text = m.MBps.ToString(m.MBps >= 100 ? "N0" : "N2", CultureInfo.CurrentCulture);

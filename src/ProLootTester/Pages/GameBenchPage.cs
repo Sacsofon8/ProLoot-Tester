@@ -19,7 +19,7 @@ namespace ProLootTester.Pages;
 public sealed class GameBenchPage : UserControl
 {
     private readonly WrapPanel _apis = new();
-    private readonly ComboBox _preset = new() { MinWidth = 420 };
+    private readonly ComboBox _preset = new() { MinWidth = 320, MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly CheckBox _windowed = new();
     private readonly Button _start;
     private readonly TextBlock _status = new() { FontSize = 13, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap };
@@ -93,7 +93,7 @@ public sealed class GameBenchPage : UserControl
                 Children =
                 {
                     header,
-                    Ui.Card(settings),
+                    Ui.Card(SplitWithPreview(settings)),
                     Ui.Card(_result).Also(c => c[!IsVisibleProperty] = _result[!IsVisibleProperty]),
                     Ui.Card(new StackPanel { Spacing = 8, Children = { Widgets.CardTitle("Game3DHistory", Glyphs.Report), _history } }),
                 },
@@ -101,6 +101,32 @@ public sealed class GameBenchPage : UserControl
         };
         Loc.Changed += UpdateTexts;
         UpdateTexts();
+    }
+
+    /// <summary>Настройки слева, справа — настоящий кадр из сцены теста.</summary>
+    private static Control SplitWithPreview(Control settings)
+    {
+        var image = new Avalonia.Controls.Image
+        {
+            Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://ProLootTester/Assets/scene-preview.jpg"))),
+            Stretch = Stretch.Uniform,
+        };
+        var frame = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            ClipToBounds = true,
+            Width = 336,
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = image,
+        };
+        var caption = Ui.Text("Game3DPreviewCaption", 12, Palette.Dim);
+        caption.Margin = new Thickness(0, 8, 0, 0);
+        var right = new StackPanel { Children = { frame, caption }, Margin = new Thickness(24, 0, 0, 0) };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(settings);
+        grid.Children.Add(right);
+        return grid;
     }
 
     private void UpdateTexts()

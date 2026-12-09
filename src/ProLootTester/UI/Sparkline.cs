@@ -9,8 +9,8 @@ public sealed class Sparkline : Control
 {
     private readonly List<double> _values = [];
     private readonly int _capacity;
-    private IBrush _stroke = new SolidColorBrush(Palette.TextColor, 0.55);
-    private IBrush _fill = new SolidColorBrush(Palette.TextColor, 0.05);
+    // null — нейтральный цвет текущей темы (берётся при отрисовке, поэтому смена темы подхватывается)
+    private Color? _color;
 
     public Sparkline(int capacity = 120)
     {
@@ -20,8 +20,14 @@ public sealed class Sparkline : Control
 
     public void SetColor(Color c)
     {
-        _stroke = new SolidColorBrush(c);
-        _fill = new SolidColorBrush(c, 0.08);
+        _color = c;
+        InvalidateVisual();
+    }
+
+    /// <summary>Нейтральная линия: основной текст темы, полупрозрачный.</summary>
+    public void SetNeutral()
+    {
+        _color = null;
         InvalidateVisual();
     }
 
@@ -61,7 +67,9 @@ public sealed class Sparkline : Control
             g.LineTo(new Point(b.Width, b.Height));
             g.EndFigure(true);
         }
-        ctx.DrawGeometry(_fill, null, area);
+        var c = _color ?? Palette.TextColor;
+        double strokeOpacity = _color == null ? 0.55 : 1.0;
+        ctx.DrawGeometry(new SolidColorBrush(c, _color == null ? 0.05 : 0.08), null, area);
 
         var line = new StreamGeometry();
         using (var g = line.Open())
@@ -70,6 +78,6 @@ public sealed class Sparkline : Control
             for (int i = 1; i < _values.Count; i++) g.LineTo(P(i));
             g.EndFigure(false);
         }
-        ctx.DrawGeometry(null, new Pen(_stroke, 2), line);
+        ctx.DrawGeometry(null, new Pen(new SolidColorBrush(c, strokeOpacity), 2), line);
     }
 }

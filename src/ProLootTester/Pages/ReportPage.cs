@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using ProLootTester.Localization;
 using ProLootTester.Services;
 using ProLootTester.UI;
@@ -18,6 +20,18 @@ public sealed class ReportPage : UserControl
     private readonly Button _folder;
     private readonly TextBlock _status = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly Grid _contents = new();
+    private readonly UniformGrid _strip = new() { Rows = 1, Height = 8, Margin = new Thickness(-2, 0) };
+    private readonly TextBlock _stripCount = new() { FontSize = 32, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono };
+    private readonly TextBlock _stripLegend = new() { FontSize = 13, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap };
+
+    /// <summary>Все проверки для тест-полоски: ручные (как в меню) и прогоны нагрузки.</summary>
+    private static readonly (string Id, string Key)[] StripChecks =
+    [
+        ("display.colors", "TestColors"), ("display.gradients", "TestGradients"), ("display.motion", "TestMotion"),
+        ("keyboard", "NavKeyboard"), ("mouse", "NavMouse"), ("touchpad", "TouchpadTitle"), ("touchscreen", "TouchCoverage"),
+        ("pen", "PenTest"), ("gamepad", "NavGamepad"), ("audio.speakers", "SpeakersTitle"), ("audio.mic", "MicTitle"),
+        ("cameras", "NavCameras"), ("perf", "NavPerformance"), ("stress", "NavStress"),
+    ];
     private string? _savedPath;
     private bool _busy;
 
@@ -50,6 +64,16 @@ public sealed class ReportPage : UserControl
             Children = { Ui.IconBadge(Glyphs.Report, 44), Ui.PageTitle("NavReport", "RepSubtitle") },
         };
 
+        // Тест-полоска: каждый сегмент — проверка; зелёный — годен, красный — брак, серый — не проверено
+        var stripHead = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Children = { _stripCount, Ui.Text("RepStripChecked", 14, Palette.Muted).Also(t => t.VerticalAlignment = VerticalAlignment.Center) },
+        };
+        var stripCard = Ui.Card(new StackPanel { Spacing = 12, Children = { stripHead, _strip, _stripLegend } });
+        stripCard.Margin = new Thickness(0, 0, 0, 12);
+
         var actions = new WrapPanel { Children = { Spaced(_save), Spaced(_open), Spaced(_folder) } };
         var saveCard = Ui.Card(new StackPanel
         {
@@ -78,11 +102,12 @@ public sealed class ReportPage : UserControl
             Content = new StackPanel
             {
                 Margin = new Thickness(32, 32, 32, 32),
-                Children = { header, saveCard, contentsCard, note },
+                Children = { header, stripCard, saveCard, contentsCard, note },
             },
         };
 
         AttachedToVisualTree += (_, _) => RenderContents();
+        TestResults.Changed += () => Dispatcher.UIThread.Post(RenderContents);
         Loc.Changed += RenderContents;
     }
 
@@ -109,6 +134,41 @@ public sealed class ReportPage : UserControl
         };
         if (StressResults.InterruptedText != null) rows.Add((Loc.T("RepInterrupted"), Loc.T("RepIncluded"), Palette.BadColor));
         Widgets.Rows(_contents, rows);
+        RenderStrip();
+    }
+
+    private void RenderStrip()
+    {
+        _strip.Children.Clear();
+        int good = 0, bad = 0;
+        foreach (var (id, key) in StripChecks)
+        {
+            var outcome = id switch
+            {
+                "perf" => PerfResults.CpuMulti != null ? TestOutcome.Passed : TestOutcome.NotRun,
+                "stress" => StressResults.Last != null ? TestOutcome.Passed : TestOutcome.NotRun,
+                _ => TestResults.Get(id),
+            };
+            if (outcome == TestOutcome.Passed) good++;
+            if (outcome == TestOutcome.Failed) bad++;
+            var seg = new Border
+            {
+                Margin = new Thickness(2, 0),
+                CornerRadius = new CornerRadius(2),
+                Background = outcome switch
+                {
+                    TestOutcome.Passed => new SolidColorBrush(Palette.GoodColor),
+                    TestOutcome.Failed => new SolidColorBrush(Palette.BadColor),
+                    _ => Palette.Raised,
+                },
+            };
+            ToolTip.SetTip(seg, $"{Loc.T(key)} — {Loc.T(outcome switch { TestOutcome.Passed => "RepStripGood", TestOutcome.Failed => "RepStripBad", _ => "RepStripNone" })}");
+            _strip.Children.Add(seg);
+        }
+        _strip.Columns = StripChecks.Length;
+        int total = StripChecks.Length;
+        _stripCount.Text = $"{good + bad} / {total}";
+        _stripLegend.Text = string.Format(Loc.T("RepStripLegendFmt"), good, bad, total - good - bad);
     }
 
     private async Task SaveAsync()

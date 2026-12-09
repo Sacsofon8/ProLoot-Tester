@@ -92,7 +92,7 @@ public sealed class AudioPage : UserControl
             Width = 360,
             Height = 14,
             CornerRadius = new CornerRadius(6),
-            Background = new SolidColorBrush(Color.Parse("#111112")),
+            Background = Palette.Inset,
             BorderBrush = Palette.Line,
             BorderThickness = new Thickness(1),
             Child = _meterFill,

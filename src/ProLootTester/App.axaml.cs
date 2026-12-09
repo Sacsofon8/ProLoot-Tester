@@ -10,6 +10,8 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        UI.Theme.Apply();
+        UI.Theme.Watch();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = new MainWindow();

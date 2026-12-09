@@ -20,15 +20,15 @@ namespace ProLootTester.Pages;
 /// </summary>
 public sealed class MousePage : UserControl
 {
-    private static readonly IBrush PadBg = new SolidColorBrush(Color.Parse("#111112"));
-    private static readonly IBrush TileBg = new SolidColorBrush(Color.Parse("#1F1F21"));
-    private static readonly IBrush TileDone = new SolidColorBrush(Color.Parse("#1D3328"));
-    private static readonly IBrush TileDown = new SolidColorBrush(Color.Parse("#F1DC39"));
-    private static readonly IBrush DarkText = new SolidColorBrush(Color.Parse("#1A1806"));
-    private static readonly IBrush Trail = new SolidColorBrush(Color.Parse("#A1A1A6"));
-    private static readonly IBrush Good = new SolidColorBrush(Palette.GoodColor);
-    private static readonly IBrush Warn = new SolidColorBrush(Palette.WarnColor);
-    private static readonly IBrush Bad = new SolidColorBrush(Palette.BadColor);
+    private static IBrush PadBg => Palette.Inset;
+    private static IBrush TileBg => Palette.Raised;
+    private static IBrush TileDone => Palette.GoodSoft;
+    private static IBrush TileDown => Palette.AccentFill;
+    private static IBrush DarkText => Palette.OnAccent;
+    private static IBrush Trail => Palette.Muted;
+    private static IBrush Good => new SolidColorBrush(Palette.GoodColor);
+    private static IBrush Warn => new SolidColorBrush(Palette.WarnColor);
+    private static IBrush Bad => new SolidColorBrush(Palette.BadColor);
 
     private const int ChatterMs = 60;   // повторное нажатие быстрее — дребезг контактов
     private static readonly string[] ButtonIds = ["left", "right", "middle", "back", "forward"];
@@ -85,6 +85,8 @@ public sealed class MousePage : UserControl
         var reset = Ui.MakeButton("ResetTest", Glyphs.Refresh, "ghost");
         reset.Click += (_, _) => ResetAll();
         reset.HorizontalAlignment = HorizontalAlignment.Right;
+        reset.VerticalAlignment = VerticalAlignment.Top;
+        DockPanel.SetDock(reset, Dock.Right);
 
         _jitterBtn = Ui.MakeButton("MouseJitterStart", "", "ghost");
         _jitterBtn.Click += (_, _) => StartJitter();
@@ -333,7 +335,7 @@ public sealed class MousePage : UserControl
             Spacing = 12,
             Children =
             {
-                Widgets.CardTitle("MouseWheelTitle", ""),
+                Widgets.CardTitle("MouseWheelTitle", "\uF100"),
                 Ui.Text("MouseWheelDesc", 13, Palette.Muted).Also(t => t.TextWrapping = TextWrapping.Wrap),
                 pad,
                 _wheelStrip,
@@ -400,7 +402,7 @@ public sealed class MousePage : UserControl
         {
             pad.PointerMoved += (_, e) => FeedPointer(e, pad);
         }
-        _speedGraph.SetColor(Color.FromArgb(160, 0xED, 0xED, 0xED));
+        _speedGraph.SetNeutral();
         _dpiClaimed.ValueChanged += (_, _) => UpdateScale();
         UpdateScale();
 
@@ -417,7 +419,7 @@ public sealed class MousePage : UserControl
             Spacing = 12,
             Children =
             {
-                Widgets.CardTitle("MouseMotionTitle", ""),
+                Widgets.CardTitle("MouseMotionTitle", "\uF106"),
                 Ui.Text(RawMouse.Supported ? "MouseMotionDesc" : "MouseMotionDescApprox", 13, Palette.Muted).Also(t => t.TextWrapping = TextWrapping.Wrap),
                 dpiRow,
                 pad,

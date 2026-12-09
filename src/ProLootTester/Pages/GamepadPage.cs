@@ -17,13 +17,13 @@ namespace ProLootTester.Pages;
 /// </summary>
 public sealed unsafe class GamepadPage : UserControl
 {
-    private static readonly IBrush TileBg = new SolidColorBrush(Color.Parse("#1F1F21"));
-    private static readonly IBrush TileDone = new SolidColorBrush(Color.Parse("#1D3328"));
-    private static readonly IBrush TileDown = new SolidColorBrush(Color.Parse("#F1DC39"));
-    private static readonly IBrush DarkText = new SolidColorBrush(Color.Parse("#1A1806"));
-    private static readonly IBrush Good = new SolidColorBrush(Palette.GoodColor);
-    private static readonly IBrush Warn = new SolidColorBrush(Palette.WarnColor);
-    private static readonly IBrush Bad = new SolidColorBrush(Palette.BadColor);
+    private static IBrush TileBg => Palette.Raised;
+    private static IBrush TileDone => Palette.GoodSoft;
+    private static IBrush TileDown => Palette.AccentFill;
+    private static IBrush DarkText => Palette.OnAccent;
+    private static IBrush Good => new SolidColorBrush(Palette.GoodColor);
+    private static IBrush Warn => new SolidColorBrush(Palette.WarnColor);
+    private static IBrush Bad => new SolidColorBrush(Palette.BadColor);
 
     // Порядок и номера — как в SDL_GameControllerButton
     private static readonly (int Id, string Key)[] Buttons =
@@ -36,6 +36,8 @@ public sealed unsafe class GamepadPage : UserControl
     private readonly WrapPanel _devices = new();
     private readonly TextBlock _info = new() { FontSize = 13, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _status = new() { FontSize = 14, TextWrapping = TextWrapping.Wrap };
+    private readonly Border _empty = Ui.EmptyState(Glyphs.Gamepad, "PadEmptyTitle", "PadEmptyText");
+    private Border _statusCard = null!;
     private readonly WrapPanel _buttonPanel = new();
     private readonly Dictionary<int, (Border Tile, TextBlock Label)> _tiles = [];
     private readonly HashSet<int> _tested = [];
@@ -123,7 +125,7 @@ public sealed unsafe class GamepadPage : UserControl
                     Spacing = 12,
                     Children =
                     {
-                        Widgets.CardTitle("PadExtras", ""),
+                        Widgets.CardTitle("PadExtras", "\uF107"),
                         new WrapPanel { Children = { rumbleLow.Also(b => b.Margin = new Thickness(0, 0, 8, 8)), rumbleHigh.Also(b => b.Margin = new Thickness(0, 0, 8, 8)), rumbleTrig } },
                         _sensors,
                         _touch,
@@ -133,13 +135,16 @@ public sealed unsafe class GamepadPage : UserControl
             },
         };
 
+        _statusCard = Ui.Card(new StackPanel { Spacing = 12, Children = { _devices, _info, _status } });
+        _empty.IsVisible = false;
+
         Content = new ScrollViewer
         {
             Content = new StackPanel
             {
                 Margin = new Thickness(32, 32, 32, 32),
                 Spacing = 12,
-                Children = { header, Ui.Card(new StackPanel { Spacing = 12, Children = { _devices, _info, _status } }), _body },
+                Children = { header, _statusCard, _empty, _body },
             },
         };
 
@@ -198,10 +203,11 @@ public sealed unsafe class GamepadPage : UserControl
             if (sig != _lastDeviceSig) { _lastDeviceSig = sig; RebuildDevices(); }
 
             _body.IsVisible = _current >= 0;
+            _empty.IsVisible = _current < 0;
+            _statusCard.IsVisible = _current >= 0;
             if (_current < 0)
             {
-                _status.Text = Loc.T("PadNone");
-                _status.Foreground = Palette.Muted;
+                _status.Text = "";
                 return;
             }
             _status.Text = "";
@@ -354,14 +360,14 @@ public sealed unsafe class GamepadPage : UserControl
     {
         private const double Size = 150;
         private readonly Ellipse _dot = new() { Width = 14, Height = 14, Fill = new SolidColorBrush(Palette.AccentColor) };
-        private readonly Polyline _trail = new() { Stroke = new SolidColorBrush(Color.Parse("#2F6B4D")), StrokeThickness = 2 };
+        private readonly Polyline _trail = new() { Stroke = Palette.GoodSoft, StrokeThickness = 2 };
         private readonly List<Point> _pts = [];
         public double MaxRadius { get; private set; }
 
         public Stick()
         {
             Width = Height = Size;
-            Children.Add(new Ellipse { Width = Size, Height = Size, Stroke = Palette.Line, StrokeThickness = 2, Fill = new SolidColorBrush(Color.Parse("#111112")) });
+            Children.Add(new Ellipse { Width = Size, Height = Size, Stroke = Palette.Line, StrokeThickness = 2, Fill = Palette.Inset });
             Children.Add(new Ellipse { Width = Size * 0.1, Height = Size * 0.1, Stroke = Palette.Line, StrokeThickness = 1, [LeftProperty] = Size * 0.45, [TopProperty] = Size * 0.45 });
             Children.Add(_trail);
             Children.Add(_dot);
