@@ -23,10 +23,10 @@ public sealed class ConsentDialog : Window
         Height = 620;
         CanResize = true;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.Parse("#101014"));
+        Background = new SolidColorBrush(Color.Parse("#141415"));
         Foreground = Palette.Text;
 
-        var summary = new StackPanel { Spacing = 6 };
+        var summary = new StackPanel { Spacing = 8 };
         foreach (var (label, value) in Summary(payload))
         {
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("170,*") };
@@ -67,14 +67,14 @@ public sealed class ConsentDialog : Window
         var cancel = Ui.MakeButton("ConsentCancel", "", "ghost");
         cancel.Click += (_, _) => Close();
 
-        var title = new TextBlock { Text = Loc.T("ConsentTitle"), FontSize = 20, FontWeight = FontWeight.Bold };
+        var title = new TextBlock { Text = Loc.T("ConsentTitle"), FontSize = 20, FontWeight = FontWeight.Medium };
         var intro = new TextBlock { Text = Loc.T("ConsentIntro"), FontSize = 13, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap };
         var never = new TextBlock { Text = Loc.T("ConsentNever"), FontSize = 12, Foreground = Palette.Dim, TextWrapping = TextWrapping.Wrap };
 
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 10,
+            Spacing = 12,
             HorizontalAlignment = HorizontalAlignment.Right,
             Children = { cancel, send },
         };
@@ -85,7 +85,7 @@ public sealed class ConsentDialog : Window
             Children =
             {
                 Docked(buttons, Dock.Bottom),
-                Docked(agree, Dock.Bottom, new Thickness(0, 14, 0, 14)),
+                Docked(agree, Dock.Bottom, new Thickness(0, 12, 0, 12)),
                 new ScrollViewer
                 {
                     Content = new StackPanel

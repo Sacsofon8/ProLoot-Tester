@@ -17,10 +17,10 @@ namespace ProLootTester.Pages;
 /// </summary>
 public sealed unsafe class GamepadPage : UserControl
 {
-    private static readonly IBrush TileBg = new SolidColorBrush(Color.Parse("#1E1927"));
-    private static readonly IBrush TileDone = new SolidColorBrush(Color.Parse("#3A2550"));
+    private static readonly IBrush TileBg = new SolidColorBrush(Color.Parse("#1F1F21"));
+    private static readonly IBrush TileDone = new SolidColorBrush(Color.Parse("#1D3328"));
     private static readonly IBrush TileDown = new SolidColorBrush(Color.Parse("#F1DC39"));
-    private static readonly IBrush DarkText = new SolidColorBrush(Color.Parse("#21172B"));
+    private static readonly IBrush DarkText = new SolidColorBrush(Color.Parse("#1A1806"));
     private static readonly IBrush Good = new SolidColorBrush(Palette.GoodColor);
     private static readonly IBrush Warn = new SolidColorBrush(Palette.WarnColor);
     private static readonly IBrush Bad = new SolidColorBrush(Palette.BadColor);
@@ -60,8 +60,8 @@ public sealed unsafe class GamepadPage : UserControl
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Margin = new Thickness(0, 0, 0, 22),
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 24),
             Children = { Ui.IconBadge(Glyphs.Gamepad, 44), Ui.PageTitle("NavGamepad", "GamepadSubtitle") },
         };
 
@@ -76,7 +76,7 @@ public sealed unsafe class GamepadPage : UserControl
 
         foreach (var (id, key) in Buttons)
         {
-            var label = new TextBlock { Text = key, FontSize = 14, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var label = new TextBlock { Text = key, FontSize = 14, FontWeight = FontWeight.Medium, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var tile = new Border
             {
                 Width = 74, Height = 48, Margin = new Thickness(0, 0, 8, 8), CornerRadius = new CornerRadius(10),
@@ -88,24 +88,24 @@ public sealed unsafe class GamepadPage : UserControl
 
         Control StickBox(string key, Stick s, TextBlock t) => new StackPanel
         {
-            Spacing = 6,
-            Margin = new Thickness(0, 0, 30, 0),
+            Spacing = 8,
+            Margin = new Thickness(0, 0, 32, 0),
             Children = { Ui.Text(key, 13, Palette.Muted), s, t },
         };
         Control TriggerBox(string key, ProgressBar b, TextBlock t) => new StackPanel
         {
-            Spacing = 6,
+            Spacing = 8,
             Width = 220,
-            Margin = new Thickness(0, 0, 30, 0),
+            Margin = new Thickness(0, 0, 32, 0),
             Children = { Ui.Text(key, 13, Palette.Muted), b, t },
         };
 
         _body = new StackPanel
         {
-            Spacing = 14,
+            Spacing = 12,
             Children =
             {
-                Ui.Card(new StackPanel { Spacing = 10, Children = { Widgets.CardTitle("PadButtons", Glyphs.Gamepad), Ui.Text("PadButtonsDesc", 13, Palette.Muted).Also(x => x.TextWrapping = TextWrapping.Wrap), _buttonPanel } }),
+                Ui.Card(new StackPanel { Spacing = 12, Children = { Widgets.CardTitle("PadButtons", Glyphs.Gamepad), Ui.Text("PadButtonsDesc", 13, Palette.Muted).Also(x => x.TextWrapping = TextWrapping.Wrap), _buttonPanel } }),
                 Ui.Card(new StackPanel
                 {
                     Spacing = 12,
@@ -115,12 +115,12 @@ public sealed unsafe class GamepadPage : UserControl
                         Ui.Text("PadSticksDesc", 13, Palette.Muted).Also(x => x.TextWrapping = TextWrapping.Wrap),
                         new WrapPanel { Children = { StickBox("PadLeftStick", _left, _leftText), StickBox("PadRightStick", _right, _rightText) } },
                         new WrapPanel { Children = { TriggerBox("PadLT", _lt, _ltText), TriggerBox("PadRT", _rt, _rtText) } },
-                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _driftBtn, _drift } },
+                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _driftBtn, _drift } },
                     },
                 }),
                 Ui.Card(new StackPanel
                 {
-                    Spacing = 10,
+                    Spacing = 12,
                     Children =
                     {
                         Widgets.CardTitle("PadExtras", ""),
@@ -137,9 +137,9 @@ public sealed unsafe class GamepadPage : UserControl
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
-                Spacing = 14,
-                Children = { header, Ui.Card(new StackPanel { Spacing = 10, Children = { _devices, _info, _status } }), _body },
+                Margin = new Thickness(32, 32, 32, 32),
+                Spacing = 12,
+                Children = { header, Ui.Card(new StackPanel { Spacing = 12, Children = { _devices, _info, _status } }), _body },
             },
         };
 
@@ -354,14 +354,14 @@ public sealed unsafe class GamepadPage : UserControl
     {
         private const double Size = 150;
         private readonly Ellipse _dot = new() { Width = 14, Height = 14, Fill = new SolidColorBrush(Palette.AccentColor) };
-        private readonly Polyline _trail = new() { Stroke = new SolidColorBrush(Color.Parse("#6B3FA0")), StrokeThickness = 2 };
+        private readonly Polyline _trail = new() { Stroke = new SolidColorBrush(Color.Parse("#2F6B4D")), StrokeThickness = 2 };
         private readonly List<Point> _pts = [];
         public double MaxRadius { get; private set; }
 
         public Stick()
         {
             Width = Height = Size;
-            Children.Add(new Ellipse { Width = Size, Height = Size, Stroke = Palette.Line, StrokeThickness = 2, Fill = new SolidColorBrush(Color.Parse("#15111C")) });
+            Children.Add(new Ellipse { Width = Size, Height = Size, Stroke = Palette.Line, StrokeThickness = 2, Fill = new SolidColorBrush(Color.Parse("#111112")) });
             Children.Add(new Ellipse { Width = Size * 0.1, Height = Size * 0.1, Stroke = Palette.Line, StrokeThickness = 1, [LeftProperty] = Size * 0.45, [TopProperty] = Size * 0.45 });
             Children.Add(_trail);
             Children.Add(_dot);

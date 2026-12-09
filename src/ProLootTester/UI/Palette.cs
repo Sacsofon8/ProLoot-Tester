@@ -2,49 +2,41 @@ using Avalonia.Media;
 
 namespace ProLootTester.UI;
 
-/// <summary>Цвета pro-loot.store для элементов, создаваемых из кода.</summary>
+/// <summary>
+/// Палитра программы: нейтральный графит (поверхности и текст), один акцент — жёлтый ProLoot —
+/// только для главного действия и ключевой цифры. Цвета состояния — приглушённые, как индикаторы стенда.
+/// Дизайн приведён по unslop (Damir Sokolovsky, @heydamir, CC BY 4.0).
+/// </summary>
 public static class Palette
 {
     public static readonly Color AccentColor = Color.Parse("#F1DC39");
-    public static readonly Color GoodColor = Color.Parse("#4ADE80");
-    public static readonly Color WarnColor = Color.Parse("#F5A524");
-    public static readonly Color BadColor = Color.Parse("#F2555A");
+    public static readonly Color GoodColor = Color.Parse("#4CC38A");
+    public static readonly Color WarnColor = Color.Parse("#E5A336");
+    public static readonly Color BadColor = Color.Parse("#E5484D");
+    public static readonly Color TextColor = Color.Parse("#EDEDED");
 
-    public static readonly IBrush Card = new SolidColorBrush(Color.Parse("#1A1622"));
-    public static readonly IBrush Line = new SolidColorBrush(Color.Parse("#2E2838"));
-    public static readonly IBrush Text = new SolidColorBrush(Color.Parse("#F5F4F7"));
-    public static readonly IBrush Muted = new SolidColorBrush(Color.Parse("#B7AFC3"));
-    public static readonly IBrush Dim = new SolidColorBrush(Color.Parse("#777080"));
+    public static readonly IBrush Page = new SolidColorBrush(Color.Parse("#141415"));
+    public static readonly IBrush Card = new SolidColorBrush(Color.Parse("#19191B"));
+    public static readonly IBrush Raised = new SolidColorBrush(Color.Parse("#232325"));
+    /// <summary>Волосяная линия: основной текст с прозрачностью 8 %.</summary>
+    public static readonly IBrush Line = new SolidColorBrush(Color.FromArgb(0x14, 0xED, 0xED, 0xED));
+    public static readonly IBrush Text = new SolidColorBrush(TextColor);
+    public static readonly IBrush Muted = new SolidColorBrush(Color.Parse("#A1A1A6"));
+    public static readonly IBrush Dim = new SolidColorBrush(Color.Parse("#85858B"));
     public static readonly IBrush Accent = new SolidColorBrush(AccentColor);
-    public static readonly IBrush Purple = new SolidColorBrush(Color.Parse("#C3A6DB"));
-    public static readonly IBrush IconBg = new SolidColorBrush(Color.Parse("#25172E"));
+    /// <summary>Раньше — сиреневые подзаголовки; теперь основной текст (иерархия — размером и весом).</summary>
+    public static readonly IBrush Purple = Text;
+    /// <summary>Раньше — фон плашек значков; теперь приподнятая поверхность.</summary>
+    public static readonly IBrush IconBg = Raised;
 
-    /// <summary>Иконки Windows: Segoe Fluent Icons (Win 11) или Segoe MDL2 Assets (Win 10).
-    /// В Linux и macOS этих шрифтов нет — там значки заменяются символами Юникода (см. <see cref="Glyph"/>).</summary>
-    public static readonly FontFamily IconFont = OperatingSystem.IsWindows()
-        ? new("Segoe Fluent Icons, Segoe MDL2 Assets")
-        : FontFamily.Default;
+    /// <summary>Шрифт интерфейса и моноширинный для цифр (встроены, кириллица и казахский алфавит).</summary>
+    public static readonly FontFamily Sans = new("avares://ProLootTester/Assets/Fonts#Geist");
+    public static readonly FontFamily Mono = new("avares://ProLootTester/Assets/Fonts#Geist Mono");
 
-    private static readonly Dictionary<char, string> Fallback = new()
-    {
-        ['\uE706'] = "☀", ['\uE711'] = "✕", ['\uE71A'] = "■", ['\uE71C'] = "▽", ['\uE720'] = "🎤", ['\uE722'] = "📷",
-        ['\uE724'] = "➤", ['\uE72C'] = "⟳", ['\uE734'] = "★", ['\uE73E'] = "✓", ['\uE74D'] = "🗑", ['\uE74E'] = "💾",
-        ['\uE765'] = "⌨", ['\uE767'] = "🔊", ['\uE768'] = "▶", ['\uE76B'] = "‹", ['\uE76C'] = "›", ['\uE770'] = "🖥",
-        ['\uE774'] = "🌐", ['\uE790'] = "🎨", ['\uE7BA'] = "⚠", ['\uE7C8'] = "●", ['\uE7EF'] = "⚙", ['\uE7F4'] = "🖥",
-        ['\uE7F6'] = "🎧", ['\uE7F8'] = "💻", ['\uE838'] = "📂", ['\uE83F'] = "🔋", ['\uE896'] = "⬇", ['\uE8A5'] = "📄",
-        ['\uE8A7'] = "↗", ['\uE8BD'] = "💬", ['\uE8C8'] = "⧉", ['\uE916'] = "⏱", ['\uE945'] = "⚡", ['\uE950'] = "▦",
-        ['\uE9D9'] = "📈", ['\uE9F5'] = "⚙", ['\uE9F9'] = "📋", ['\uEC4A'] = "🚀", ['\uEDA2'] = "💽", ['\uEEA1'] = "▤",
-        ['\uE962'] = "🖱", ['\uE7F4'] = "🖥", ['\uE7C9'] = "☝", ['\uEDC6'] = "✎", ['\uE7FC'] = "🎮", ['\uE70F'] = "✎", ['\uE7C0'] = "📏", ['\uEFA5'] = "▭",
-    };
+    /// <summary>Значки рисуются <see cref="LineIcon"/>; глифы Segoe остаются только как ключи.</summary>
+    public static string Glyph(string glyph) => glyph;
 
-    /// <summary>Значок для текущей ОС: в Windows — как есть, в Linux и macOS — символ Юникода.</summary>
-    public static string Glyph(string glyph)
-    {
-        if (OperatingSystem.IsWindows() || string.IsNullOrEmpty(glyph)) return glyph;
-        return string.Concat(glyph.Select(ch => ch is >= '\uE000' and <= '\uF8FF' ? Fallback.GetValueOrDefault(ch, "•") : ch.ToString()));
-    }
-
-    public static IBrush Chip(Color c) => new SolidColorBrush(c, 0.16);
+    public static IBrush Chip(Color c) => new SolidColorBrush(c, 0.12);
 }
 
 /// <summary>Глифы меню (одинаковые коды в Segoe Fluent Icons и Segoe MDL2 Assets).</summary>

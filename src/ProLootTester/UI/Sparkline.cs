@@ -9,8 +9,8 @@ public sealed class Sparkline : Control
 {
     private readonly List<double> _values = [];
     private readonly int _capacity;
-    private IBrush _stroke = Palette.Accent;
-    private IBrush _fill = Palette.Chip(Palette.AccentColor);
+    private IBrush _stroke = new SolidColorBrush(Palette.TextColor, 0.55);
+    private IBrush _fill = new SolidColorBrush(Palette.TextColor, 0.05);
 
     public Sparkline(int capacity = 120)
     {
@@ -21,7 +21,7 @@ public sealed class Sparkline : Control
     public void SetColor(Color c)
     {
         _stroke = new SolidColorBrush(c);
-        _fill = new SolidColorBrush(c, 0.14);
+        _fill = new SolidColorBrush(c, 0.08);
         InvalidateVisual();
     }
 

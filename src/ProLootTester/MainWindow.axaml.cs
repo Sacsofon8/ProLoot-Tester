@@ -10,7 +10,7 @@ namespace ProLootTester;
 
 public partial class MainWindow : Window
 {
-    private sealed record PageDef(string Key, string Glyph, Func<Control> Create);
+    private sealed record PageDef(string Key, string Glyph, Func<Control> Create, string Group, string[]? Tests = null);
 
     private readonly Dictionary<string, Control> _pages = [];
     private readonly List<Button> _langButtons = [];
@@ -22,45 +22,72 @@ public partial class MainWindow : Window
         Loc.Bind(TaglineText, "AppTagline");
         Loc.Bind(LanguageLabel, "Language");
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        VersionText.Text = $"ProLoot Tester v{version?.ToString(3)}";
+        VersionText.Text = $"ProLoot Tester {version?.ToString(3)}";
 
+        // Порядок разделов прежний; группы — сведения, ручные проверки, нагрузка, отчёт
         PageDef[] defs =
         [
-            new("NavSystem", Glyphs.System, () => new SystemPage()),
-            new("NavSensors", Glyphs.Sensors, () => new SensorsPage()),
-            new("NavStorage", Glyphs.Storage, () => new StoragePage()),
-            new("NavDisplay", Glyphs.Display, () => new DisplayPage()),
-            new("NavKeyboard", Glyphs.Keyboard, () => new KeyboardPage()),
-            new("NavMouse", Glyphs.Mouse, () => new MousePage()),
-            new("NavTouch", Glyphs.Touch, () => new TouchPage()),
-            new("NavGamepad", Glyphs.Gamepad, () => new GamepadPage()),
+            new("NavSystem", Glyphs.System, () => new SystemPage(), "NavGroupInfo"),
+            new("NavSensors", Glyphs.Sensors, () => new SensorsPage(), "NavGroupInfo"),
+            new("NavStorage", Glyphs.Storage, () => new StoragePage(), "NavGroupInfo"),
+            new("NavDisplay", Glyphs.Display, () => new DisplayPage(), "NavGroupChecks", ["display.colors", "display.gradients", "display.motion"]),
+            new("NavKeyboard", Glyphs.Keyboard, () => new KeyboardPage(), "NavGroupChecks", ["keyboard"]),
+            new("NavMouse", Glyphs.Mouse, () => new MousePage(), "NavGroupChecks", ["mouse", "touchpad"]),
+            new("NavTouch", Glyphs.Touch, () => new TouchPage(), "NavGroupChecks", ["touchscreen", "pen"]),
+            new("NavGamepad", Glyphs.Gamepad, () => new GamepadPage(), "NavGroupChecks", ["gamepad"]),
             new("NavAudio", Glyphs.Audio, () => AudioEngine.Supported
-                ? new AudioPage() : new PlaceholderPage("NavAudio", Glyphs.Audio, "OnlyWindowsText", "OnlyWindowsTitle")),
-            new("NavCameras", Glyphs.Camera, () => OperatingSystem.IsMacOS() ? new MacCameraPage() : new CameraPage()),
-            new("NavPerformance", "\uEC4A", () => new PerformancePage()),
-            new("NavGame3D", "\uE7F4", () => new GameBenchPage()),
-            new("NavStress", Glyphs.Stress, () => new StressPage()),
-            new("NavBattery", Glyphs.Battery, () => new BatteryPage()),
-            new("NavReport", Glyphs.Report, () => new ReportPage()),
+                ? new AudioPage() : new PlaceholderPage("NavAudio", Glyphs.Audio, "OnlyWindowsText", "OnlyWindowsTitle"), "NavGroupChecks", ["audio.speakers", "audio.mic"]),
+            new("NavCameras", Glyphs.Camera, () => OperatingSystem.IsMacOS() ? new MacCameraPage() : new CameraPage(), "NavGroupChecks", ["cameras"]),
+            new("NavPerformance", "\uEC4A", () => new PerformancePage(), "NavGroupLoad"),
+            new("NavGame3D", "\uE7F4", () => new GameBenchPage(), "NavGroupLoad"),
+            new("NavStress", Glyphs.Stress, () => new StressPage(), "NavGroupLoad"),
+            new("NavBattery", Glyphs.Battery, () => new BatteryPage(), "NavGroupLoad"),
+            new("NavReport", Glyphs.Report, () => new ReportPage(), "NavGroupReport"),
         ];
 
         RadioButton? first = null;
+        string? group = null;
         foreach (var def in defs)
         {
-            var label = new TextBlock { FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+            if (def.Group != group)
+            {
+                // Подпись группы ближе к своим пунктам, чем к предыдущей группе
+                var header = new TextBlock { FontSize = 12, Margin = new Avalonia.Thickness(12, group == null ? 0 : 20, 0, 6) };
+                Loc.Bind(header, def.Group);
+                header.Foreground = UI.Palette.Dim;
+                NavPanel.Children.Add(header);
+                group = def.Group;
+            }
+
+            var label = new TextBlock { FontSize = 14, VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
             Loc.Bind(label, def.Key);
             label.ClearValue(TextBlock.ForegroundProperty);
+            label.Margin = new Avalonia.Thickness(12, 0, 0, 0);
+            Grid.SetColumn(label, 1);
 
-            var item = new RadioButton
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+            row.Children.Add(Ui.Icon(def.Glyph, 16));
+            row.Children.Add(label);
+            if (def.Tests != null)
             {
-                GroupName = "nav",
-                Content = new StackPanel
+                // Фирменная деталь: индикатор «годен / брак», как светодиод на стенде
+                var led = new Avalonia.Controls.Shapes.Ellipse { Width = 6, Height = 6, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
+                Grid.SetColumn(led, 2);
+                row.Children.Add(led);
+                var tests = def.Tests;
+                void SyncLed()
                 {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 12,
-                    Children = { Ui.Icon(def.Glyph, 16), label },
-                },
-            };
+                    var outcomes = tests.Select(TestResults.Get).ToList();
+                    bool bad = outcomes.Contains(TestOutcome.Failed);
+                    bool good = outcomes.Contains(TestOutcome.Passed);
+                    led.IsVisible = bad || good;
+                    led.Fill = new Avalonia.Media.SolidColorBrush(bad ? UI.Palette.BadColor : UI.Palette.GoodColor);
+                }
+                TestResults.Changed += SyncLed;
+                SyncLed();
+            }
+
+            var item = new RadioButton { GroupName = "nav", Content = row };
             item.Classes.Add("nav");
             item.IsCheckedChanged += (_, _) =>
             {
@@ -82,8 +109,8 @@ public partial class MainWindow : Window
                 Content = new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Spacing = 10,
-                    Children = { Ui.Icon(glyph, 14), new TextBlock { Text = text, FontSize = 13, VerticalAlignment = VerticalAlignment.Center } },
+                    Spacing = 12,
+                    Children = { Ui.Icon(glyph, 16), new TextBlock { Text = text, FontSize = 13, VerticalAlignment = VerticalAlignment.Center } },
                 },
                 HorizontalAlignment = HorizontalAlignment.Stretch,
             };

@@ -52,7 +52,7 @@ public sealed class BatteryPage : UserControl
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Height = 6, IsVisible = false };
 
     private readonly Border _resultCard;
-    private readonly TextBlock _resultBig = new() { FontSize = 26, FontWeight = FontWeight.Bold, Foreground = Palette.Accent, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _resultBig = new() { FontSize = 28, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono, Foreground = Palette.Accent, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _resultLead = new() { FontSize = 13, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap };
     private readonly Grid _result = new();
 
@@ -90,19 +90,19 @@ public sealed class BatteryPage : UserControl
         header.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Children = { Ui.IconBadge(Glyphs.Battery, 44), Ui.PageTitle("NavBattery", "BatSubtitle") },
         });
 
         _noBattery = Ui.Card(new StackPanel
         {
-            Spacing = 6,
-            Children = { Ui.Text("NoBattery", 16, weight: FontWeight.SemiBold), Ui.Text("BatNoBatteryHint", 13, Palette.Muted) },
+            Spacing = 8,
+            Children = { Ui.Text("NoBattery", 16, weight: FontWeight.Medium), Ui.Text("BatNoBatteryHint", 13, Palette.Muted) },
         });
         _noBattery.IsVisible = false;
 
         // Состояние
-        var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-7, 0, -7, 0) };
+        var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-6, 0, -6, 0) };
         tiles.Children.Add(Widgets.Tile("BatHealth", _health, _healthSub));
         tiles.Children.Add(Widgets.Tile("BatCapacityNow", _capacity, _capacitySub));
         tiles.Children.Add(Widgets.Tile("Cycles", _cycles, _cyclesSub));
@@ -130,7 +130,7 @@ public sealed class BatteryPage : UserControl
         });
 
         // Тест автономности
-        var profiles = new UniformGrid { Columns = 4, Margin = new Thickness(-7, 0, -7, 0) };
+        var profiles = new UniformGrid { Columns = 4, Margin = new Thickness(-6, 0, -6, 0) };
         foreach (var p in Profiles)
         {
             var rb = new RadioButton
@@ -139,12 +139,12 @@ public sealed class BatteryPage : UserControl
                 IsChecked = p.Key == "BatOffice",
                 Tag = p,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                Content = new StackPanel { Spacing = 3, Children = { Ui.Text(p.Key, 14, weight: FontWeight.SemiBold), Ui.Text(p.DescKey, 12, Palette.Muted) } },
+                Content = new StackPanel { Spacing = 4, Children = { Ui.Text(p.Key, 14, weight: FontWeight.Medium), Ui.Text(p.DescKey, 12, Palette.Muted) } },
             };
             _profileButtons.Add(rb);
             var card = Ui.Card(rb);
-            card.Margin = new Thickness(7, 0, 7, 8);
-            card.Padding = new Thickness(14, 10);
+            card.Margin = new Thickness(6, 0, 6, 8);
+            card.Padding = new Thickness(12, 12);
             card.Background = Palette.IconBg;
             profiles.Children.Add(card);
         }
@@ -157,7 +157,7 @@ public sealed class BatteryPage : UserControl
         var controls = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Margin = new Thickness(0, 6, 0, 0),
             Children = { modeLabel, _runMode, _start },
         };
@@ -165,7 +165,7 @@ public sealed class BatteryPage : UserControl
 
         var testCard = Ui.Card(new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             Children =
             {
                 Widgets.CardTitle("BatTest", ""),
@@ -178,18 +178,18 @@ public sealed class BatteryPage : UserControl
                 _power,
             },
         });
-        testCard.Margin = new Thickness(0, 14, 0, 0);
+        testCard.Margin = new Thickness(0, 12, 0, 0);
 
         _resultCard = Ui.Card(new StackPanel
         {
             Spacing = 8,
             Children = { Widgets.CardTitle("BatResult", ""), _resultBig, _resultLead, _result },
         });
-        _resultCard.Margin = new Thickness(0, 14, 0, 0);
+        _resultCard.Margin = new Thickness(0, 12, 0, 0);
         _resultCard.IsVisible = false;
 
         var note = Ui.Text("BatNote", 12, Palette.Dim);
-        note.Margin = new Thickness(2, 14, 0, 0);
+        note.Margin = new Thickness(2, 12, 0, 0);
 
         _main.Children.Add(tiles);
         _main.Children.Add(infoCard);
@@ -201,7 +201,7 @@ public sealed class BatteryPage : UserControl
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
+                Margin = new Thickness(32, 32, 32, 32),
                 Children = { header, _noBattery, _main },
             },
         };

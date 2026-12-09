@@ -48,9 +48,9 @@ public sealed class PerformancePage : UserControl
     private static readonly TimeSpan MemDuration = TimeSpan.FromSeconds(2);
 
     private readonly Button _start;
-    private readonly ProgressBar _progress = new() { Minimum = 0, Height = 6, Margin = new Thickness(0, 14, 0, 0), IsVisible = false };
+    private readonly ProgressBar _progress = new() { Minimum = 0, Height = 6, Margin = new Thickness(0, 12, 0, 0), IsVisible = false };
     private readonly TextBlock _status = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _thermal = new() { FontSize = 13, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly TextBlock _thermal = new() { FontSize = 13, Margin = new Thickness(0, 12, 0, 0) };
 
     private readonly TextBlock _tileSingle = Big(), _tileMulti = Big(), _tileRead = Big(), _tileLatency = Big();
     private readonly TextBlock _tileGpu = Big(), _tileDisk = Big();
@@ -81,7 +81,7 @@ public sealed class PerformancePage : UserControl
     private bool _sending;
     private bool _retryPending;
     private bool _confirmDelete;
-    private readonly StackPanel _compare = new() { Spacing = 6, IsVisible = false };
+    private readonly StackPanel _compare = new() { Spacing = 8, IsVisible = false };
 
     public PerformancePage()
     {
@@ -94,13 +94,13 @@ public sealed class PerformancePage : UserControl
         _start.Click += async (_, _) => await ToggleAsync();
 
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 20) };
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _status, _start } };
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _status, _start } };
         DockPanel.SetDock(right, Dock.Right);
         header.Children.Add(right);
         header.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Children = { Ui.IconBadge("", 44), Ui.PageTitle("NavPerformance", "PerfSubtitle") },
         });
 
@@ -126,13 +126,13 @@ public sealed class PerformancePage : UserControl
         var options = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 18,
-            Margin = new Thickness(2, 0, 0, 14),
+            Spacing = 16,
+            Margin = new Thickness(2, 0, 0, 12),
             Children = { includeLabel, Ui.Text("IncludeCpuMem", 13, Palette.Dim), _withGpu, _withDisk },
         };
         ((TextBlock)options.Children[1]).VerticalAlignment = VerticalAlignment.Center;
 
-        var tiles = new UniformGrid { Columns = 3, Margin = new Thickness(-7, 0, -7, 0) };
+        var tiles = new UniformGrid { Columns = 3, Margin = new Thickness(-6, 0, -6, 0) };
         tiles.Children.Add(Tile("TileCpuSingle", _tileSingle, Small("PointsUnit")));
         tiles.Children.Add(Tile("TileCpuMulti", _tileMulti, _tileMultiSub));
         tiles.Children.Add(Tile("TileGpu", _tileGpu, _tileGpuSub));
@@ -150,7 +150,7 @@ public sealed class PerformancePage : UserControl
             Spacing = 8,
             Children = { CardTitle("SecRam", Glyphs.Ram), _memTable },
         });
-        var cards = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,14,2*"), Margin = new Thickness(0, 14, 0, 0) };
+        var cards = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,14,2*"), Margin = new Thickness(0, 12, 0, 0) };
         Grid.SetColumn(memCard, 2);
         cards.Children.Add(cpuCard);
         cards.Children.Add(memCard);
@@ -176,16 +176,16 @@ public sealed class PerformancePage : UserControl
             Spacing = 8,
             Children = { CardTitle("SecDiskPerf", Glyphs.Storage), _diskModel, _diskTable },
         });
-        var cards2 = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,14,2*"), Margin = new Thickness(0, 14, 0, 0) };
+        var cards2 = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,14,2*"), Margin = new Thickness(0, 12, 0, 0) };
         Grid.SetColumn(diskCard, 2);
         cards2.Children.Add(gpuCard);
         cards2.Children.Add(diskCard);
 
         var note = Ui.Text("PerfNote", 12, Palette.Dim);
-        note.Margin = new Thickness(2, 14, 0, 0);
+        note.Margin = new Thickness(2, 12, 0, 0);
 
         // ---------- Рейтинг ProLoot ----------
-        _send = Ui.MakeButton("RatingSend", "\uE724", "accent");
+        _send = Ui.MakeButton("RatingSend", "\uE724", "ghost");
         _send.Click += async (_, _) => await SendAsync();
         _open = Ui.MakeButton("RatingOpen", "\uE8A7", "ghost");
         _open.Click += (_, _) => { if (_submission?.Url is string url) SensorService.OpenUrl(url); };
@@ -195,7 +195,7 @@ public sealed class PerformancePage : UserControl
         ratingLink.Click += (_, _) => SensorService.OpenUrl(RatingService.RatingPage);
         _rankStatus.Foreground = Palette.Muted;
 
-        var rankTitle = Ui.Text("RatingTitle", 16, weight: FontWeight.SemiBold);
+        var rankTitle = Ui.Text("RatingTitle", 16, weight: FontWeight.Medium);
         rankTitle.VerticalAlignment = VerticalAlignment.Center;
         var rankHeader = new DockPanel();
         DockPanel.SetDock(ratingLink, Dock.Right);
@@ -218,13 +218,13 @@ public sealed class PerformancePage : UserControl
                 _compare,
             },
         });
-        rankCard.Margin = new Thickness(0, 14, 0, 0);
+        rankCard.Margin = new Thickness(0, 12, 0, 0);
 
         Content = new ScrollViewer
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
+                Margin = new Thickness(32, 32, 32, 32),
                 Children = { header, options, tiles, _progress, _thermal, cards, cards2, rankCard, note },
             },
         };
@@ -631,7 +631,7 @@ public sealed class PerformancePage : UserControl
 
     private static Control Spaced(Control c)
     {
-        c.Margin = new Thickness(0, 0, 10, 8);
+        c.Margin = new Thickness(0, 0, 12, 8);
         return c;
     }
 
@@ -778,8 +778,8 @@ public sealed class PerformancePage : UserControl
         }
         _compare.IsVisible = true;
         var c = CultureInfo.CurrentCulture;
-        var title = Ui.Text("CmpTitle", 15, weight: FontWeight.SemiBold);
-        title.Margin = new Thickness(0, 10, 0, 0);
+        var title = Ui.Text("CmpTitle", 15, weight: FontWeight.Medium);
+        title.Margin = new Thickness(0, 12, 0, 0);
         _compare.Children.Add(title);
 
         foreach (var comp in _compareData)
@@ -791,7 +791,7 @@ public sealed class PerformancePage : UserControl
                       (comp.Percentile is double pc ? $" · {string.Format(Loc.T("CmpPercentileFmt"), pc.ToString("0", c))}" : "")
                     : $"{comp.Model} · {Loc.T("CmpNoOthers")}",
                 FontSize = 13,
-                FontWeight = FontWeight.SemiBold,
+                FontWeight = FontWeight.Medium,
                 Foreground = Palette.Purple,
                 Margin = new Thickness(0, 8, 0, 2),
                 TextWrapping = TextWrapping.Wrap,
@@ -853,7 +853,7 @@ public sealed class PerformancePage : UserControl
 
     // ---------- Элементы ----------
 
-    private static TextBlock Big() => new() { FontSize = 30, FontWeight = FontWeight.Bold };
+    private static TextBlock Big() => new() { FontSize = 32, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono };
 
     private static TextBlock Small(string? key = null)
     {
@@ -869,14 +869,14 @@ public sealed class PerformancePage : UserControl
             Spacing = 4,
             Children = { Ui.Text(titleKey, 13, Palette.Muted), value, sub },
         });
-        card.Margin = new Thickness(7, 0, 7, 14);
-        card.Padding = new Thickness(18, 14);
+        card.Margin = new Thickness(6, 0, 6, 12);
+        card.Padding = new Thickness(16, 12);
         return card;
     }
 
     private static Control CardTitle(string key, string glyph)
     {
-        var title = Ui.Text(key, 16, weight: FontWeight.SemiBold);
+        var title = Ui.Text(key, 16, weight: FontWeight.Medium);
         title.VerticalAlignment = VerticalAlignment.Center;
         return new StackPanel
         {
@@ -901,9 +901,9 @@ public sealed class PerformancePage : UserControl
         Text = text,
         FontSize = 14,
         Foreground = brush,
-        FontWeight = bold ? FontWeight.Bold : FontWeight.Normal,
+        FontWeight = bold ? FontWeight.Medium : FontWeight.Normal,
         TextAlignment = right ? TextAlignment.Right : TextAlignment.Left,
-        Margin = new Thickness(0, 3),
+        Margin = new Thickness(0, 4),
     };
 
     private static void AddRow(Grid grid, int row, params Control[] cells)

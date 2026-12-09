@@ -106,7 +106,7 @@ public sealed class StressPage : UserControl
     private readonly CheckBox _overheat = new() { IsChecked = true };
     private readonly Button _start;
     private readonly TextBlock _status = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-    private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Height = 6, Margin = new Thickness(0, 0, 0, 14), IsVisible = false };
+    private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Height = 6, Margin = new Thickness(0, 0, 0, 12), IsVisible = false };
 
     private readonly TextBlock _cpuTemp = Widgets.Big(), _cpuPower = Widgets.Big(), _cpuClock = Widgets.Big(), _cpuLoad = Widgets.Big();
     private readonly TextBlock _gpuTemp = Widgets.Big(), _gpuPower = Widgets.Big(), _gpuClock = Widgets.Big(), _gpuLoad = Widgets.Big();
@@ -117,9 +117,9 @@ public sealed class StressPage : UserControl
     private readonly Grid _live = new();
     private readonly Grid _result = new();
     private readonly Border _verdict = new() { CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8), HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock _verdictText = new() { FontSize = 15, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _verdictText = new() { FontSize = 15, FontWeight = FontWeight.Medium, TextWrapping = TextWrapping.Wrap };
     private readonly Border _resultCard;
-    private readonly Border _crashCard = new() { CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 14), Margin = new Thickness(0, 0, 0, 16), IsVisible = false };
+    private readonly Border _crashCard = new() { CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 12), Margin = new Thickness(0, 0, 0, 16), IsVisible = false };
 
     // Тест блока питания
     private readonly Dictionary<string, RailStat> _rails = [];
@@ -160,15 +160,15 @@ public sealed class StressPage : UserControl
         header.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Children = { Ui.IconBadge(Glyphs.Stress, 44), Ui.PageTitle("NavStress", "StressSubtitle") },
         });
 
         // Выбор теста
-        var modes = new UniformGrid { Columns = 5, Margin = new Thickness(-7, 0, -7, 6) };
+        var modes = new UniformGrid { Columns = 5, Margin = new Thickness(-6, 0, -6, 6) };
         foreach (var m in Modes)
         {
-            var title = Ui.Text(m.Title, 15, weight: FontWeight.SemiBold);
+            var title = Ui.Text(m.Title, 15, weight: FontWeight.Medium);
             var desc = Ui.Text(m.Desc, 12, Palette.Muted);
             var rb = new RadioButton
             {
@@ -189,8 +189,8 @@ public sealed class StressPage : UserControl
             rb.IsEnabled = ModeAvailable(m.Mode);
             _modeButtons.Add(rb);
             var card = Ui.Card(rb);
-            card.Margin = new Thickness(7, 0, 7, 8);
-            card.Padding = new Thickness(14, 12);
+            card.Margin = new Thickness(6, 0, 6, 8);
+            card.Padding = new Thickness(12, 12);
             modes.Children.Add(card);
         }
 
@@ -202,16 +202,16 @@ public sealed class StressPage : UserControl
         var options = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Margin = new Thickness(2, 6, 0, 16),
             Children = { durLabel, _duration, _overheat },
         };
 
         // Датчики
-        var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-7, 0, -7, 0) };
-        _sGpuTemp.SetColor(Color.Parse("#C3A6DB"));
-        _sGpuPower.SetColor(Color.Parse("#C3A6DB"));
-        _sGpuClock.SetColor(Color.Parse("#C3A6DB"));
+        var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-6, 0, -6, 0) };
+        _sGpuTemp.SetColor(Color.FromArgb(140, 0xED, 0xED, 0xED));
+        _sGpuPower.SetColor(Color.FromArgb(140, 0xED, 0xED, 0xED));
+        _sGpuClock.SetColor(Color.FromArgb(140, 0xED, 0xED, 0xED));
         tiles.Children.Add(Widgets.Tile("StressCpuTemp", _cpuTemp, _cpuTempSub, _sCpuTemp));
         tiles.Children.Add(Widgets.Tile("StressCpuPower", _cpuPower, _cpuPowerSub, _sCpuPower));
         tiles.Children.Add(Widgets.Tile("StressCpuClock", _cpuClock, _cpuClockSub, _sCpuClock));
@@ -223,18 +223,18 @@ public sealed class StressPage : UserControl
 
         var liveCard = Ui.Card(new StackPanel { Spacing = 8, Children = { Widgets.CardTitle("StressProgress", ""), _status, _live } });
         _verdict.Child = _verdictText;
-        _resultCard = Ui.Card(new StackPanel { Spacing = 10, Children = { Widgets.CardTitle("StressResult", ""), _verdict, _result } });
-        _resultCard.Margin = new Thickness(0, 14, 0, 0);
+        _resultCard = Ui.Card(new StackPanel { Spacing = 12, Children = { Widgets.CardTitle("StressResult", ""), _verdict, _result } });
+        _resultCard.Margin = new Thickness(0, 12, 0, 0);
         _resultCard.IsVisible = false;
 
         var note = Ui.Text("StressNote", 12, Palette.Dim);
-        note.Margin = new Thickness(2, 14, 0, 0);
+        note.Margin = new Thickness(2, 12, 0, 0);
 
         Content = new ScrollViewer
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
+                Margin = new Thickness(32, 32, 32, 32),
                 Children = { header, _crashCard, modes, options, _progress, tiles, liveCard, _resultCard, note },
             },
         };

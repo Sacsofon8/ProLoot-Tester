@@ -13,8 +13,8 @@ namespace ProLootTester.Pages;
 /// <summary>Раздел «Система»: процессор, память, видеокарта, диски, батарея, экраны.</summary>
 public sealed class SystemPage : UserControl
 {
-    private readonly StackPanel _left = new() { Spacing = 14 };
-    private readonly StackPanel _right = new() { Spacing = 14 };
+    private readonly StackPanel _left = new() { Spacing = 12 };
+    private readonly StackPanel _right = new() { Spacing = 12 };
     private readonly TextBlock _status = new() { Foreground = Palette.Muted, FontSize = 14 };
     private readonly Button _refresh;
     private readonly Button _copy;
@@ -23,7 +23,7 @@ public sealed class SystemPage : UserControl
 
     public SystemPage()
     {
-        _refresh = Ui.MakeButton("Refresh", Glyphs.Refresh, "accent");
+        _refresh = Ui.MakeButton("Refresh", Glyphs.Refresh, "ghost");
         _copy = Ui.MakeButton("CopyReport", Glyphs.Copy, "ghost");
         _refresh.Click += async (_, _) => await LoadAsync();
         _copy.Click += async (_, _) => await CopyAsync();
@@ -31,18 +31,18 @@ public sealed class SystemPage : UserControl
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 10,
+            Spacing = 12,
             VerticalAlignment = VerticalAlignment.Center,
             Children = { _copy, _refresh },
         };
 
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 22) };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 24) };
         DockPanel.SetDock(buttons, Dock.Right);
         header.Children.Add(buttons);
         header.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Children = { Ui.IconBadge(Glyphs.System, 44), Ui.PageTitle("NavSystem", "SystemSubtitle") },
         });
 
@@ -51,7 +51,7 @@ public sealed class SystemPage : UserControl
         columns.Children.Add(_left);
         columns.Children.Add(_right);
 
-        var root = new DockPanel { Margin = new Thickness(36, 30, 36, 0) };
+        var root = new DockPanel { Margin = new Thickness(32, 32, 32, 0) };
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
         root.Children.Add(new ScrollViewer
@@ -59,7 +59,7 @@ public sealed class SystemPage : UserControl
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             Content = new StackPanel
             {
-                Margin = new Thickness(0, 0, 0, 30),
+                Margin = new Thickness(0, 0, 0, 32),
                 Children = { _status, columns },
             },
         });

@@ -19,14 +19,14 @@ public sealed class KeyboardPage : UserControl
 
     private const double U = 54; // размер 1 клавиши в пикселях до масштабирования
 
-    private static readonly IBrush IdleBg = new SolidColorBrush(Color.Parse("#1E1927"));
-    private static readonly IBrush IdleBorder = new SolidColorBrush(Color.Parse("#2E2838"));
-    private static readonly IBrush IdleText = new SolidColorBrush(Color.Parse("#B7AFC3"));
-    private static readonly IBrush DoneBg = new SolidColorBrush(Color.Parse("#3A2550"));
-    private static readonly IBrush DoneBorder = new SolidColorBrush(Color.Parse("#A07AB3"));
-    private static readonly IBrush DoneText = new SolidColorBrush(Color.Parse("#F5F4F7"));
+    private static readonly IBrush IdleBg = new SolidColorBrush(Color.Parse("#1F1F21"));
+    private static readonly IBrush IdleBorder = new SolidColorBrush(Color.Parse("#2C2C2E"));
+    private static readonly IBrush IdleText = new SolidColorBrush(Color.Parse("#A1A1A6"));
+    private static readonly IBrush DoneBg = new SolidColorBrush(Color.Parse("#1D3328"));
+    private static readonly IBrush DoneBorder = new SolidColorBrush(Color.Parse("#4CC38A"));
+    private static readonly IBrush DoneText = new SolidColorBrush(Color.Parse("#EDEDED"));
     private static readonly IBrush DownBg = new SolidColorBrush(Color.Parse("#F1DC39"));
-    private static readonly IBrush DownText = new SolidColorBrush(Color.Parse("#21172B"));
+    private static readonly IBrush DownText = new SolidColorBrush(Color.Parse("#1A1806"));
 
     private readonly Dictionary<string, Border> _keys = [];
     private readonly HashSet<string> _tested = [];
@@ -34,7 +34,7 @@ public sealed class KeyboardPage : UserControl
     private readonly HashSet<string> _extra = [];
     private readonly WrapPanel _extraPanel = new();
     private readonly StackPanel _extraRow;
-    private readonly TextBlock _counter = new() { FontSize = 15, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _counter = new() { FontSize = 15, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _last = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
     private string _lastText = "";
     private TopLevel? _top;
@@ -44,8 +44,8 @@ public sealed class KeyboardPage : UserControl
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Margin = new Thickness(0, 0, 0, 22),
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 24),
             Children = { Ui.IconBadge(Glyphs.Keyboard, 44), Ui.PageTitle("NavKeyboard", "KeyboardSubtitle") },
         };
 
@@ -53,7 +53,7 @@ public sealed class KeyboardPage : UserControl
         reset.Click += (_, _) => Reset();
 
         _last.Foreground = Palette.Muted;
-        var toolbar = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+        var toolbar = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         DockPanel.SetDock(reset, Dock.Right);
         toolbar.Children.Add(reset);
         toolbar.Children.Add(new StackPanel
@@ -73,7 +73,7 @@ public sealed class KeyboardPage : UserControl
             {
                 Text = k.Label,
                 FontSize = k.Label.Length > 4 ? 11 : 13,
-                FontWeight = FontWeight.SemiBold,
+                FontWeight = FontWeight.Medium,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextAlignment = TextAlignment.Center,
@@ -100,14 +100,14 @@ public sealed class KeyboardPage : UserControl
             MaxHeight = 420,
             Child = canvas,
         });
-        keyboardCard.Padding = new Thickness(22);
+        keyboardCard.Padding = new Thickness(24);
 
         // Легенда
         var legend = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 22,
-            Margin = new Thickness(2, 14, 0, 0),
+            Spacing = 24,
+            Margin = new Thickness(2, 12, 0, 0),
             Children =
             {
                 LegendItem(IdleBg, IdleBorder, "LegendIdle"),
@@ -132,13 +132,13 @@ public sealed class KeyboardPage : UserControl
         note.HorizontalAlignment = HorizontalAlignment.Left;
 
         var result = Ui.ResultBar("keyboard");
-        result.Margin = new Thickness(0, 18, 0, 0);
+        result.Margin = new Thickness(0, 16, 0, 0);
 
         Content = new ScrollViewer
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
+                Margin = new Thickness(32, 32, 32, 32),
                 Children = { header, toolbar, keyboardCard, legend, _extraRow, note, result },
             },
         };
@@ -226,7 +226,7 @@ public sealed class KeyboardPage : UserControl
                 BorderBrush = DoneBorder,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(10, 4),
+                Padding = new Thickness(12, 4),
                 Margin = new Thickness(0, 0, 8, 8),
                 Child = new TextBlock { Text = code, FontSize = 12, Foreground = DoneText },
             });

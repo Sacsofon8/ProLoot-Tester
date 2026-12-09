@@ -46,8 +46,8 @@ public sealed class CameraPage : UserControl
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Margin = new Thickness(0, 0, 0, 22),
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 24),
             Children = { Ui.IconBadge(Glyphs.Camera, 44), Ui.PageTitle("NavCameras", "CamerasSubtitle") },
         };
 
@@ -93,13 +93,13 @@ public sealed class CameraPage : UserControl
         };
 
         var note = Ui.Text("CamerasNote", 12, Palette.Dim);
-        note.Margin = new Thickness(2, 14, 0, 0);
+        note.Margin = new Thickness(2, 12, 0, 0);
 
         Content = new ScrollViewer
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
+                Margin = new Thickness(32, 32, 32, 32),
                 Children = { header, Ui.Card(controls), note },
             },
         };

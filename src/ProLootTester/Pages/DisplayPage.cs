@@ -21,8 +21,8 @@ public sealed class DisplayPage : UserControl
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Margin = new Thickness(0, 0, 0, 22),
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 24),
             Children = { Ui.IconBadge(Glyphs.Display, 44), Ui.PageTitle("NavDisplay", "DisplaySubtitle") },
         };
 
@@ -31,14 +31,14 @@ public sealed class DisplayPage : UserControl
         _screenRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Margin = new Thickness(0, 0, 0, 16),
             Children = { screenLabel, _screenButtons },
         };
 
         var list = new StackPanel
         {
-            Spacing = 14,
+            Spacing = 12,
             Children =
             {
                 TestCard(ScreenTestKind.Colors, "", "TestColors", "TestColorsDesc", "display.colors"),
@@ -54,7 +54,7 @@ public sealed class DisplayPage : UserControl
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
+                Margin = new Thickness(32, 32, 32, 32),
                 Children = { header, _screenRow, list, tip },
             },
         };
@@ -91,7 +91,7 @@ public sealed class DisplayPage : UserControl
 
     private Control TestCard(ScreenTestKind kind, string glyph, string titleKey, string descKey, string testId)
     {
-        var start = Ui.MakeButton("Start", "", "accent");
+        var start = Ui.MakeButton("Start", "", "ghost");
         start.VerticalAlignment = VerticalAlignment.Center;
         start.Click += (_, _) => Launch(kind);
 
@@ -101,11 +101,11 @@ public sealed class DisplayPage : UserControl
 
         var info = new StackPanel
         {
-            Spacing = 6,
+            Spacing = 8,
             Margin = new Thickness(16, 0, 16, 0),
             Children =
             {
-                Ui.Text(titleKey, 16, weight: FontWeight.SemiBold),
+                Ui.Text(titleKey, 16, weight: FontWeight.Medium),
                 desc,
                 new Border { Height = 6 },
                 Ui.ResultBar(testId),

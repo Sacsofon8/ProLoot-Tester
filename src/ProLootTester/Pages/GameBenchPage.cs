@@ -23,7 +23,7 @@ public sealed class GameBenchPage : UserControl
     private readonly CheckBox _windowed = new();
     private readonly Button _start;
     private readonly TextBlock _status = new() { FontSize = 13, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap };
-    private readonly StackPanel _result = new() { Spacing = 10, IsVisible = false };
+    private readonly StackPanel _result = new() { Spacing = 12, IsVisible = false };
     private readonly StackPanel _history = new() { Spacing = 4 };
     private GfxApi _api = BenchOptions.Available()[0] == GfxApi.D3D11 && OperatingSystem.IsWindows() ? GfxApi.D3D12 : BenchOptions.Available()[0];
     private bool _running;
@@ -33,8 +33,8 @@ public sealed class GameBenchPage : UserControl
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Margin = new Thickness(0, 0, 0, 22),
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 24),
             Children = { Ui.IconBadge("", 44), Ui.PageTitle("NavGame3D", "Game3DSubtitle") },
         };
 
@@ -80,7 +80,7 @@ public sealed class GameBenchPage : UserControl
                 Row("Game3DApi", _apis),
                 Row("Game3DPreset", _preset),
                 Row("", windowedRow),
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _start, _status } },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _start, _status } },
             },
         };
 
@@ -88,13 +88,13 @@ public sealed class GameBenchPage : UserControl
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
-                Spacing = 14,
+                Margin = new Thickness(32, 32, 32, 32),
+                Spacing = 12,
                 Children =
                 {
                     header,
                     Ui.Card(settings),
-                    Ui.Card(_result),
+                    Ui.Card(_result).Also(c => c[!IsVisibleProperty] = _result[!IsVisibleProperty]),
                     Ui.Card(new StackPanel { Spacing = 8, Children = { Widgets.CardTitle("Game3DHistory", Glyphs.Report), _history } }),
                 },
             },
@@ -211,7 +211,7 @@ public sealed class GameBenchPage : UserControl
     {
         _result.Children.Clear();
         _result.IsVisible = true;
-        var score = new TextBlock { Text = N(r, "score", "0"), FontSize = 44, FontWeight = FontWeight.Bold, Foreground = Palette.Accent };
+        var score = new TextBlock { Text = N(r, "score", "0"), FontSize = 44, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono, Foreground = Palette.Accent };
         var head = new StackPanel
         {
             Spacing = 2,
@@ -231,8 +231,8 @@ public sealed class GameBenchPage : UserControl
         {
             Spacing = 2,
             MinWidth = 140,
-            Margin = new Thickness(0, 0, 20, 10),
-            Children = { Ui.Text(key, 12, Palette.Muted), new TextBlock { Text = value, FontSize = 22, FontWeight = FontWeight.SemiBold } },
+            Margin = new Thickness(0, 0, 20, 12),
+            Children = { Ui.Text(key, 12, Palette.Muted), new TextBlock { Text = value, FontSize = 24, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono } },
         };
         var stats = new WrapPanel
         {

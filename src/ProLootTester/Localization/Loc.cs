@@ -64,7 +64,11 @@ public static class Loc
     private static readonly Dictionary<string, (string Ru, string En, string Kk)> Strings = new()
     {
         // Общее
-        ["AppTagline"] = ("ТЕСТИРОВАНИЕ УСТРОЙСТВ", "DEVICE DIAGNOSTICS", "ҚҰРЫЛҒЫЛАРДЫ ТЕКСЕРУ"),
+        ["AppTagline"] = ("Тестирование устройств", "Device diagnostics", "Құрылғыларды тексеру"),
+        ["NavGroupInfo"] = ("Сведения", "Overview", "Мәліметтер"),
+        ["NavGroupChecks"] = ("Ручные проверки", "Manual checks", "Қолмен тексеру"),
+        ["NavGroupLoad"] = ("Нагрузка", "Load tests", "Жүктеме"),
+        ["NavGroupReport"] = ("Итог", "Summary", "Қорытынды"),
         ["Language"] = ("Язык", "Language", "Тіл"),
         ["Version"] = ("Версия", "Version", "Нұсқа"),
         ["Refresh"] = ("Обновить", "Refresh", "Жаңарту"),

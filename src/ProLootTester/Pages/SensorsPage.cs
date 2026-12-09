@@ -21,7 +21,7 @@ public sealed class SensorsPage : UserControl
         public required string TitleKey;
         public required Func<List<HardwareReading>, SensorReading?> Pick;
         public required Func<float, Health> Rate;
-        public readonly TextBlock Value = new() { FontSize = 30, FontWeight = FontWeight.Bold };
+        public readonly TextBlock Value = new() { FontSize = 32, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono };
         public readonly TextBlock Source = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
         public readonly Sparkline Chart = new();
     }
@@ -37,10 +37,10 @@ public sealed class SensorsPage : UserControl
     ];
 
     private readonly List<Tile> _tiles;
-    private readonly StackPanel _banners = new() { Spacing = 10, Margin = new Thickness(0, 0, 0, 14) };
-    private readonly StackPanel _left = new() { Spacing = 14 };
-    private readonly StackPanel _right = new() { Spacing = 14 };
-    private readonly TextBlock _status = new() { FontSize = 14, Margin = new Thickness(0, 4, 0, 10) };
+    private readonly StackPanel _banners = new() { Spacing = 12, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly StackPanel _left = new() { Spacing = 12 };
+    private readonly StackPanel _right = new() { Spacing = 12 };
+    private readonly TextBlock _status = new() { FontSize = 14, Margin = new Thickness(0, 4, 0, 12) };
     private readonly Dictionary<string, RowRefs> _rows = [];
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private List<HardwareReading> _last = [];
@@ -81,11 +81,11 @@ public sealed class SensorsPage : UserControl
         header.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Children = { Ui.IconBadge(Glyphs.Sensors, 44), Ui.PageTitle("NavSensors", "SensorsSubtitle") },
         });
 
-        var tileGrid = new UniformGrid { Columns = 3, Margin = new Thickness(-7, 0, -7, 14) };
+        var tileGrid = new UniformGrid { Columns = 3, Margin = new Thickness(-6, 0, -6, 12) };
         foreach (var t in _tiles) tileGrid.Children.Add(BuildTile(t));
 
         var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,14,*") };
@@ -97,7 +97,7 @@ public sealed class SensorsPage : UserControl
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
+                Margin = new Thickness(32, 32, 32, 32),
                 Children = { header, _banners, tileGrid, _status, columns },
             },
         };
@@ -176,10 +176,9 @@ public sealed class SensorsPage : UserControl
                 t.Value.Foreground = HealthBrush(health, Palette.Text);
                 t.Chart.SetColor(health switch
                 {
-                    Health.Good => Palette.GoodColor,
                     Health.Warn => Palette.WarnColor,
                     Health.Bad => Palette.BadColor,
-                    _ => Palette.AccentColor,
+                    _ => Color.FromArgb(140, 0xED, 0xED, 0xED), // норма — нейтрально, цвет только у отклонений
                 });
                 t.Source.Text = SensorNames.Translate(r.Name);
             }
@@ -230,12 +229,12 @@ public sealed class SensorsPage : UserControl
 
     private Control BuildCard(HardwareReading hw, out int weight)
     {
-        var body = new StackPanel { Spacing = 5 };
+        var body = new StackPanel { Spacing = 4 };
         var title = new TextBlock
         {
             Text = hw.Name,
             FontSize = 16,
-            FontWeight = FontWeight.SemiBold,
+            FontWeight = FontWeight.Medium,
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
         };
@@ -258,7 +257,7 @@ public sealed class SensorsPage : UserControl
             {
                 Text = TypeName(group.Key),
                 FontSize = 13,
-                FontWeight = FontWeight.SemiBold,
+                FontWeight = FontWeight.Medium,
                 Foreground = Palette.Purple,
                 Margin = new Thickness(0, 8, 0, 2),
             });
@@ -312,8 +311,8 @@ public sealed class SensorsPage : UserControl
             Spacing = 4,
             Children = { title, t.Value, t.Source, new Border { Height = 6 }, t.Chart },
         });
-        card.Margin = new Thickness(7, 0, 7, 14);
-        card.Padding = new Thickness(18, 14);
+        card.Margin = new Thickness(6, 0, 6, 12);
+        card.Padding = new Thickness(16, 12);
         return card;
     }
 
@@ -326,7 +325,7 @@ public sealed class SensorsPage : UserControl
 
         if (!SensorService.IsAdmin)
         {
-            var b = Ui.MakeButton("RestartAdmin", "", "accent");
+            var b = Ui.MakeButton("RestartAdmin", "", "ghost");
             b.Click += (_, _) =>
             {
                 if (SensorService.RestartAsAdmin())
@@ -336,7 +335,7 @@ public sealed class SensorsPage : UserControl
         }
         else if (!SensorService.IsPawnIoInstalled)
         {
-            var b = Ui.MakeButton("OpenPawnIo", "", "accent");
+            var b = Ui.MakeButton("OpenPawnIo", "", "ghost");
             b.Click += (_, _) => SensorService.OpenUrl("https://pawnio.eu/");
             _banners.Children.Add(Banner(Palette.WarnColor, "BannerPawnTitle", "BannerPawnText", b));
         }
@@ -344,7 +343,7 @@ public sealed class SensorsPage : UserControl
 
     private static Control Banner(Color color, string titleKey, string textKey, Button action)
     {
-        var title = Ui.Text(titleKey, 15, new SolidColorBrush(color), FontWeight.SemiBold);
+        var title = Ui.Text(titleKey, 15, new SolidColorBrush(color), FontWeight.Medium);
         var text = Ui.Text(textKey, 13, Palette.Muted);
         action.VerticalAlignment = VerticalAlignment.Center;
         var info = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 16, 0), Children = { title, text } };
@@ -405,7 +404,6 @@ public sealed class SensorsPage : UserControl
 
     private static IBrush HealthBrush(Health h, IBrush fallback) => h switch
     {
-        Health.Good => new SolidColorBrush(Palette.GoodColor),
         Health.Warn => new SolidColorBrush(Palette.WarnColor),
         Health.Bad => new SolidColorBrush(Palette.BadColor),
         _ => fallback,

@@ -43,8 +43,8 @@ public sealed class AudioPage : UserControl
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Margin = new Thickness(0, 0, 0, 22),
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 24),
             Children = { Ui.IconBadge(Glyphs.Audio, 44), Ui.PageTitle("NavAudio", "AudioSubtitle") },
         };
 
@@ -81,7 +81,7 @@ public sealed class AudioPage : UserControl
 
         var speakers = Section("SpeakersTitle", Glyphs.Audio, "SpeakersDesc",
             Labeled("OutputDevice", _outputs),
-            Labeled("Volume", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { volume, _volumeText } }),
+            Labeled("Volume", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { volume, _volumeText } }),
             tones,
             _playing,
             Ui.ResultBar("audio.speakers"));
@@ -92,7 +92,7 @@ public sealed class AudioPage : UserControl
             Width = 360,
             Height = 14,
             CornerRadius = new CornerRadius(6),
-            Background = new SolidColorBrush(Color.Parse("#15121C")),
+            Background = new SolidColorBrush(Color.Parse("#111112")),
             BorderBrush = Palette.Line,
             BorderThickness = new Thickness(1),
             Child = _meterFill,
@@ -108,18 +108,18 @@ public sealed class AudioPage : UserControl
         var mic = Section("MicTitle", "", "MicDesc",
             Labeled("InputDevice", _inputs),
             Labeled("MicLevel", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _meterTrack, _meterText } }),
-            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _record, _playRecord, _micStatus } },
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _record, _playRecord, _micStatus } },
             Ui.ResultBar("audio.mic"));
 
         var note = Ui.Text("AudioNote", 12, Palette.Dim);
-        note.Margin = new Thickness(2, 14, 0, 0);
+        note.Margin = new Thickness(2, 12, 0, 0);
 
         Content = new ScrollViewer
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
-                Spacing = 14,
+                Margin = new Thickness(32, 32, 32, 32),
+                Spacing = 12,
                 Children = { header, speakers, mic, note },
             },
         };
@@ -271,7 +271,7 @@ public sealed class AudioPage : UserControl
 
     private static Control Section(string titleKey, string glyph, string descKey, params Control[] rows)
     {
-        var title = Ui.Text(titleKey, 16, weight: FontWeight.SemiBold);
+        var title = Ui.Text(titleKey, 16, weight: FontWeight.Medium);
         title.VerticalAlignment = VerticalAlignment.Center;
         var desc = Ui.Text(descKey, 13, Palette.Muted);
         desc.MaxWidth = 900;

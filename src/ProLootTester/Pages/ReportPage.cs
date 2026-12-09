@@ -45,7 +45,7 @@ public sealed class ReportPage : UserControl
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Margin = new Thickness(0, 0, 0, 20),
             Children = { Ui.IconBadge(Glyphs.Report, 44), Ui.PageTitle("NavReport", "RepSubtitle") },
         };
@@ -68,16 +68,16 @@ public sealed class ReportPage : UserControl
             Spacing = 8,
             Children = { Widgets.CardTitle("RepContents", ""), _contents, Ui.Text("RepContentsHint", 12, Palette.Dim) },
         });
-        contentsCard.Margin = new Thickness(0, 14, 0, 0);
+        contentsCard.Margin = new Thickness(0, 12, 0, 0);
 
         var note = Ui.Text("RepPrivacy", 12, Palette.Dim);
-        note.Margin = new Thickness(2, 14, 0, 0);
+        note.Margin = new Thickness(2, 12, 0, 0);
 
         Content = new ScrollViewer
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
+                Margin = new Thickness(32, 32, 32, 32),
                 Children = { header, saveCard, contentsCard, note },
             },
         };
@@ -88,7 +88,7 @@ public sealed class ReportPage : UserControl
 
     private static Control Spaced(Control c)
     {
-        c.Margin = new Thickness(0, 0, 10, 8);
+        c.Margin = new Thickness(0, 0, 12, 8);
         return c;
     }
 

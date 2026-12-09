@@ -20,12 +20,12 @@ namespace ProLootTester.Pages;
 /// </summary>
 public sealed class MousePage : UserControl
 {
-    private static readonly IBrush PadBg = new SolidColorBrush(Color.Parse("#15111C"));
-    private static readonly IBrush TileBg = new SolidColorBrush(Color.Parse("#1E1927"));
-    private static readonly IBrush TileDone = new SolidColorBrush(Color.Parse("#3A2550"));
+    private static readonly IBrush PadBg = new SolidColorBrush(Color.Parse("#111112"));
+    private static readonly IBrush TileBg = new SolidColorBrush(Color.Parse("#1F1F21"));
+    private static readonly IBrush TileDone = new SolidColorBrush(Color.Parse("#1D3328"));
     private static readonly IBrush TileDown = new SolidColorBrush(Color.Parse("#F1DC39"));
-    private static readonly IBrush DarkText = new SolidColorBrush(Color.Parse("#21172B"));
-    private static readonly IBrush Trail = new SolidColorBrush(Color.Parse("#C3A6DB"));
+    private static readonly IBrush DarkText = new SolidColorBrush(Color.Parse("#1A1806"));
+    private static readonly IBrush Trail = new SolidColorBrush(Color.Parse("#A1A1A6"));
     private static readonly IBrush Good = new SolidColorBrush(Palette.GoodColor);
     private static readonly IBrush Warn = new SolidColorBrush(Palette.WarnColor);
     private static readonly IBrush Bad = new SolidColorBrush(Palette.BadColor);
@@ -77,8 +77,8 @@ public sealed class MousePage : UserControl
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Margin = new Thickness(0, 0, 0, 22),
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 24),
             Children = { Ui.IconBadge(Glyphs.Mouse, 44), Ui.PageTitle("NavMouse", "MouseSubtitle") },
         };
 
@@ -88,15 +88,15 @@ public sealed class MousePage : UserControl
 
         _jitterBtn = Ui.MakeButton("MouseJitterStart", "", "ghost");
         _jitterBtn.Click += (_, _) => StartJitter();
-        _dpiBtn = Ui.MakeButton("MouseDpiStart", "", "accent");
+        _dpiBtn = Ui.MakeButton("MouseDpiStart", "", "ghost");
         _dpiBtn.Click += (_, _) => ToggleDpi();
 
         Content = new ScrollViewer
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
-                Spacing = 14,
+                Margin = new Thickness(32, 32, 32, 32),
+                Spacing = 12,
                 Children =
                 {
                     new DockPanel { Children = { reset, header } },
@@ -136,7 +136,7 @@ public sealed class MousePage : UserControl
         UpdateTexts();
     }
 
-    private static TextBlock Big() => new() { FontSize = 26, FontWeight = FontWeight.Bold, Text = "—" };
+    private static TextBlock Big() => new() { FontSize = 28, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono, Text = "—" };
 
     private static TextBlock Small() => new() { FontSize = 13, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap };
 
@@ -176,13 +176,13 @@ public sealed class MousePage : UserControl
         var tiles = new WrapPanel();
         foreach (var id in ButtonIds)
         {
-            var count = new TextBlock { FontSize = 22, FontWeight = FontWeight.Bold, Text = "0", HorizontalAlignment = HorizontalAlignment.Center };
+            var count = new TextBlock { FontSize = 24, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono, Text = "0", HorizontalAlignment = HorizontalAlignment.Center };
             var info = new TextBlock { FontSize = 11, Foreground = Palette.Muted, HorizontalAlignment = HorizontalAlignment.Center, Text = "" };
             var tile = new Border
             {
                 Width = 150,
                 Height = 86,
-                Margin = new Thickness(0, 0, 10, 10),
+                Margin = new Thickness(0, 0, 12, 12),
                 CornerRadius = new CornerRadius(10),
                 Background = TileBg,
                 BorderBrush = Palette.Line,
@@ -224,7 +224,7 @@ public sealed class MousePage : UserControl
 
         return new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             Children =
             {
                 Widgets.CardTitle("MouseButtonsTitle", Glyphs.Mouse),
@@ -330,7 +330,7 @@ public sealed class MousePage : UserControl
         };
         return new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             Children =
             {
                 Widgets.CardTitle("MouseWheelTitle", ""),
@@ -400,21 +400,21 @@ public sealed class MousePage : UserControl
         {
             pad.PointerMoved += (_, e) => FeedPointer(e, pad);
         }
-        _speedGraph.SetColor(Palette.AccentColor);
+        _speedGraph.SetColor(Color.FromArgb(160, 0xED, 0xED, 0xED));
         _dpiClaimed.ValueChanged += (_, _) => UpdateScale();
         UpdateScale();
 
         var dpiRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 10,
+            Spacing = 12,
             IsVisible = RawMouse.Supported,
             Children = { Ui.Text("MouseDpiClaimed", 13, Palette.Muted).Also(t => t.VerticalAlignment = VerticalAlignment.Center), _dpiClaimed },
         };
 
         return new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             Children =
             {
                 Widgets.CardTitle("MouseMotionTitle", ""),
@@ -522,14 +522,14 @@ public sealed class MousePage : UserControl
 
         return new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             Children =
             {
                 Widgets.CardTitle("MouseLinesTitle", ""),
                 Ui.Text("MouseLinesDesc", 13, Palette.Muted).Also(t => t.TextWrapping = TextWrapping.Wrap),
                 new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), Child = _lines },
                 _lineResult,
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { clear, _jitterBtn } },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { clear, _jitterBtn } },
                 _jitter,
             },
         };
@@ -594,7 +594,7 @@ public sealed class MousePage : UserControl
         _dpiDistance.SelectedIndex = 1;
         var body = new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             Children =
             {
                 Widgets.CardTitle("MouseDpiTitle", ""),
@@ -606,7 +606,7 @@ public sealed class MousePage : UserControl
             body.Children.Add(new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Spacing = 10,
+                Spacing = 12,
                 Children = { Ui.Text("MouseDpiDistance", 13, Palette.Muted).Also(t => t.VerticalAlignment = VerticalAlignment.Center), _dpiDistance, _dpiBtn },
             });
             body.Children.Add(_dpiResult);
@@ -671,14 +671,14 @@ public sealed class MousePage : UserControl
             list.Children.Add(new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Margin = new Thickness(0, 0, 22, 8),
+                Margin = new Thickness(0, 0, 24, 8),
                 Children = { mark, Ui.Text("Gesture_" + id, 13) },
             });
         }
 
         return new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             Children =
             {
                 Widgets.CardTitle("TouchpadTitle", ""),

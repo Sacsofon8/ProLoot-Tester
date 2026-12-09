@@ -18,14 +18,14 @@ public sealed class TouchPage : UserControl
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Margin = new Thickness(0, 0, 0, 22),
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 24),
             Children = { Ui.IconBadge(Glyphs.Touch, 44), Ui.PageTitle("NavTouch", "TouchSubtitle") },
         };
 
         var list = new StackPanel
         {
-            Spacing = 14,
+            Spacing = 12,
             Children =
             {
                 TestCard(TouchTestKind.Coverage, Glyphs.Touch, "TouchCoverage", "TouchCoverageDesc", "touchscreen"),
@@ -43,8 +43,8 @@ public sealed class TouchPage : UserControl
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
-                Spacing = 14,
+                Margin = new Thickness(32, 32, 32, 32),
+                Spacing = 12,
                 Children =
                 {
                     header,
@@ -62,7 +62,7 @@ public sealed class TouchPage : UserControl
 
     private Control TestCard(TouchTestKind kind, string glyph, string titleKey, string descKey, string? resultId)
     {
-        var start = Ui.MakeButton("StartTest", "", "accent");
+        var start = Ui.MakeButton("StartTest", "", "ghost");
         start.Click += (_, _) =>
         {
             var owner = TopLevel.GetTopLevel(this) as Window;
@@ -71,7 +71,7 @@ public sealed class TouchPage : UserControl
         };
         var desc = Ui.Text(descKey, 13, Palette.Muted);
         desc.TextWrapping = TextWrapping.Wrap;
-        var right = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { start } };
+        var right = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Children = { start } };
         if (resultId != null) right.Children.Add(Ui.ResultBar(resultId));
         DockPanel.SetDock(right, Dock.Right);
         return Ui.Card(new DockPanel
@@ -81,7 +81,7 @@ public sealed class TouchPage : UserControl
                 right,
                 new StackPanel
                 {
-                    Spacing = 6,
+                    Spacing = 8,
                     Margin = new Thickness(0, 0, 20, 0),
                     Children = { Widgets.CardTitle(titleKey, glyph), desc },
                 },

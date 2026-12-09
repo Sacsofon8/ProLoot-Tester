@@ -10,17 +10,27 @@ namespace ProLootTester.UI;
 /// <summary>Небольшие фабрики элементов в стиле ProLoot.</summary>
 public static class Ui
 {
-    public static TextBlock Icon(string glyph, double size = 16, IBrush? brush = null)
+    /// <summary>Линейный значок lucide; цвет — от текста вокруг или заданный.</summary>
+    public static Control Icon(string glyph, double size = 16, IBrush? brush = null)
     {
-        var tb = new TextBlock
+        var icon = new LineIcon(glyph, size);
+        if (brush != null) icon.Foreground = brush;
+        return icon;
+    }
+
+    /// <summary>Индикатор состояния, как светодиод на стенде: точка и текст.</summary>
+    public static Control Status(string text, Color color, double fontSize = 13)
+    {
+        return new StackPanel
         {
-            Text = Palette.Glyph(glyph),
-            FontFamily = Palette.IconFont,
-            FontSize = size,
-            VerticalAlignment = VerticalAlignment.Center,
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children =
+            {
+                new Avalonia.Controls.Shapes.Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = text, FontSize = fontSize, Foreground = Palette.Text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center },
+            },
         };
-        if (brush != null) tb.Foreground = brush;
-        return tb;
     }
 
     public static TextBlock Text(string key, double size = 14, IBrush? brush = null, FontWeight weight = FontWeight.Normal)
@@ -36,42 +46,33 @@ public static class Ui
         Background = Palette.Card,
         BorderBrush = Palette.Line,
         BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(14),
-        Padding = new Thickness(20, 18),
+        CornerRadius = new CornerRadius(12),
+        Padding = new Thickness(20),
         Child = child,
     };
 
-    /// <summary>Квадратная плашка с иконкой, как у телефона на сайте.</summary>
-    public static Border IconBadge(string glyph, double size = 36) => new()
+    /// <summary>
+    /// Раньше — квадратная плашка с жёлтым значком. Теперь у заголовков карточек — тихий значок
+    /// цвета вторичного текста, а у заголовка страницы (size ≥ 40) значка нет: название говорит само.
+    /// </summary>
+    public static Control IconBadge(string glyph, double size = 36)
     {
-        Width = size,
-        Height = size,
-        CornerRadius = new CornerRadius(9),
-        Background = Palette.IconBg,
-        BorderBrush = Palette.Line,
-        BorderThickness = new Thickness(1),
-        Child = new TextBlock
-        {
-            Text = Palette.Glyph(glyph),
-            FontFamily = Palette.IconFont,
-            FontSize = size * 0.45,
-            Foreground = Palette.Accent,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        },
-    };
+        if (size >= 40) return new Border { IsVisible = false };
+        return Icon(glyph, 18, Palette.Dim);
+    }
 
     public static Button MakeButton(string key, string glyph, string cssClass)
     {
-        var label = Text(key, 13);
+        var label = Text(key, 14);
         label.TextWrapping = TextWrapping.NoWrap;
+        label.VerticalAlignment = VerticalAlignment.Center;
         var b = new Button
         {
             Content = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 8,
-                Children = { Icon(glyph, 13), label },
+                Children = { Icon(glyph, 16), label },
             },
         };
         b.Classes.Add(cssClass);
@@ -82,7 +83,7 @@ public static class Ui
     public static StackPanel PageTitle(string titleKey, string? subtitleKey)
     {
         var sp = new StackPanel { Spacing = 4 };
-        sp.Children.Add(Text(titleKey, 28, weight: FontWeight.Bold));
+        sp.Children.Add(Text(titleKey, 28, weight: FontWeight.Medium));
         if (subtitleKey != null) sp.Children.Add(Text(subtitleKey, 14, Palette.Muted));
         return sp;
     }
@@ -124,17 +125,17 @@ public static class Ui
 
     public static Control InfoCard(InfoSection section)
     {
-        var body = new StackPanel { Spacing = 7 };
+        var body = new StackPanel { Spacing = 8 };
 
         var title = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12,
+            Spacing = 8,
             Margin = new Thickness(0, 0, 0, 8),
             Children =
             {
                 IconBadge(section.Glyph, 32),
-                Text(section.TitleKey, 16, weight: FontWeight.SemiBold),
+                Text(section.TitleKey, 16, weight: FontWeight.Medium),
             },
         };
         ((TextBlock)title.Children[1]).VerticalAlignment = VerticalAlignment.Center;
@@ -147,16 +148,16 @@ public static class Ui
                 body.Children.Add(new TextBlock
                 {
                     Text = row.Value(),
-                    FontSize = 13,
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = Palette.Purple,
-                    Margin = new Thickness(0, 8, 0, 0),
+                    FontSize = 14,
+                    FontWeight = FontWeight.Medium,
+                    Foreground = Palette.Text,
+                    Margin = new Thickness(0, 12, 0, 0),
                     TextWrapping = TextWrapping.Wrap,
                 });
                 continue;
             }
 
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("170,*") };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("168,*") };
             var label = new TextBlock
             {
                 Text = Loc.T(row.LabelKey!),
@@ -186,20 +187,7 @@ public static class Ui
                     Health.Warn => Palette.WarnColor,
                     _ => Palette.BadColor,
                 };
-                value = new Border
-                {
-                    Background = Palette.Chip(color),
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(8, 2),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    Child = new TextBlock
-                    {
-                        Text = row.Value(),
-                        FontSize = 12,
-                        FontWeight = FontWeight.SemiBold,
-                        Foreground = new SolidColorBrush(color),
-                    },
-                };
+                value = Status(row.Value(), color);
             }
             Grid.SetColumn(value, 1);
             grid.Children.Add(value);

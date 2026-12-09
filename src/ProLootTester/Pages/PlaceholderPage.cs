@@ -23,12 +23,12 @@ public sealed class PlaceholderPage : UserControl
 
         var body = new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             HorizontalAlignment = HorizontalAlignment.Center,
             Children =
             {
                 logo,
-                Ui.Text(headKey, 20, weight: FontWeight.SemiBold),
+                Ui.Text(headKey, 20, weight: FontWeight.Medium),
                 Ui.Text(textKey, 14, Palette.Muted),
             },
         };
@@ -39,7 +39,7 @@ public sealed class PlaceholderPage : UserControl
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Children = { Ui.IconBadge(glyph, 44), Ui.PageTitle(titleKey, null) },
         };
 
@@ -49,7 +49,7 @@ public sealed class PlaceholderPage : UserControl
 
         Content = new StackPanel
         {
-            Margin = new Thickness(36, 30),
+            Margin = new Thickness(36, 32),
             Children = { header, card },
         };
     }

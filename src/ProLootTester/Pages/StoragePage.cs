@@ -20,10 +20,10 @@ public sealed class StoragePage : UserControl
         ("4 GiB", 4L << 30),
     ];
 
-    private readonly StackPanel _banners = new() { Spacing = 10, Margin = new Thickness(0, 0, 0, 14) };
-    private readonly StackPanel _left = new() { Spacing = 14 };
-    private readonly StackPanel _right = new() { Spacing = 14 };
-    private readonly TextBlock _healthStatus = new() { FontSize = 14, Margin = new Thickness(0, 0, 0, 10) };
+    private readonly StackPanel _banners = new() { Spacing = 12, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly StackPanel _left = new() { Spacing = 12 };
+    private readonly StackPanel _right = new() { Spacing = 12 };
+    private readonly TextBlock _healthStatus = new() { FontSize = 14, Margin = new Thickness(0, 0, 0, 12) };
     private readonly Button _refresh;
     private List<DiskHealth>? _disks;
     private bool _loading;
@@ -56,7 +56,7 @@ public sealed class StoragePage : UserControl
         header.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
+            Spacing = 12,
             Children = { Ui.IconBadge(Glyphs.Storage, 44), Ui.PageTitle("NavStorage", "StorageSubtitle") },
         });
 
@@ -68,8 +68,8 @@ public sealed class StoragePage : UserControl
         _startBench = Ui.MakeButton("BenchStart", "", "accent");
         _startBench.Click += async (_, _) => await ToggleBenchAsync();
 
-        var benchTitle = Ui.Text("BenchTitle", 20, weight: FontWeight.Bold);
-        benchTitle.Margin = new Thickness(0, 22, 0, 4);
+        var benchTitle = Ui.Text("BenchTitle", 20, weight: FontWeight.Medium);
+        benchTitle.Margin = new Thickness(0, 24, 0, 4);
         var benchSubtitle = Ui.Text("BenchSubtitle", 13, Palette.Muted);
         benchSubtitle.Margin = new Thickness(0, 0, 0, 12);
 
@@ -77,7 +77,7 @@ public sealed class StoragePage : UserControl
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(36, 30, 36, 30),
+                Margin = new Thickness(32, 32, 32, 32),
                 Children = { header, _banners, _healthStatus, columns, benchTitle, benchSubtitle, BuildBenchCard() },
             },
         };
@@ -193,14 +193,14 @@ public sealed class StoragePage : UserControl
         _banners.Children.Clear();
         if (!OperatingSystem.IsWindows() || SensorService.IsAdmin) return;
 
-        var b = Ui.MakeButton("RestartAdmin", "", "accent");
+        var b = Ui.MakeButton("RestartAdmin", "", "ghost");
         b.VerticalAlignment = VerticalAlignment.Center;
         b.Click += (_, _) =>
         {
             if (SensorService.RestartAsAdmin())
                 (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Shutdown();
         };
-        var title = Ui.Text("BannerStorageTitle", 15, new SolidColorBrush(Palette.WarnColor), FontWeight.SemiBold);
+        var title = Ui.Text("BannerStorageTitle", 15, new SolidColorBrush(Palette.WarnColor), FontWeight.Medium);
         var text = Ui.Text("BannerStorageText", 13, Palette.Muted);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var info = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 16, 0), Children = { title, text } };
@@ -242,7 +242,7 @@ public sealed class StoragePage : UserControl
 
         var controls = new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             Children =
             {
                 new DockPanel { Children = { driveLabel, _driveButtons } },
@@ -261,13 +261,13 @@ public sealed class StoragePage : UserControl
         var table = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("160,*,*"),
-            Margin = new Thickness(0, 18, 0, 0),
+            Margin = new Thickness(0, 16, 0, 0),
         };
         for (int r = 0; r <= DiskBenchmark.Tests.Length; r++)
             table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
 
-        var readHead = Ui.Text("BenchRead", 13, Palette.Muted, FontWeight.SemiBold);
-        var writeHead = Ui.Text("BenchWrite", 13, Palette.Muted, FontWeight.SemiBold);
+        var readHead = Ui.Text("BenchRead", 13, Palette.Muted, FontWeight.Medium);
+        var writeHead = Ui.Text("BenchWrite", 13, Palette.Muted, FontWeight.Medium);
         readHead.HorizontalAlignment = writeHead.HorizontalAlignment = HorizontalAlignment.Center;
         readHead.Margin = writeHead.Margin = new Thickness(0, 0, 0, 8);
         Grid.SetColumn(readHead, 1);
@@ -281,7 +281,7 @@ public sealed class StoragePage : UserControl
             {
                 Text = DiskBenchmark.Tests[i].Id,
                 FontSize = 14,
-                FontWeight = FontWeight.SemiBold,
+                FontWeight = FontWeight.Medium,
                 Foreground = Palette.Purple,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -290,12 +290,12 @@ public sealed class StoragePage : UserControl
 
             for (int w = 0; w < 2; w++)
             {
-                var main = new TextBlock { FontSize = 24, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center };
+                var main = new TextBlock { FontSize = 24, FontWeight = FontWeight.Medium, FontFamily = Palette.Mono, HorizontalAlignment = HorizontalAlignment.Center };
                 var sub = new TextBlock { FontSize = 11, Foreground = Palette.Dim, HorizontalAlignment = HorizontalAlignment.Center };
                 var cell = new Border
                 {
                     Margin = new Thickness(6, 4),
-                    Padding = new Thickness(10, 10),
+                    Padding = new Thickness(12, 12),
                     CornerRadius = new CornerRadius(10),
                     BorderThickness = new Thickness(1),
                     Child = new StackPanel { Spacing = 2, Children = { main, sub } },
@@ -310,7 +310,7 @@ public sealed class StoragePage : UserControl
         }
 
         var note = Ui.Text("BenchNote", 12, Palette.Dim);
-        note.Margin = new Thickness(0, 14, 0, 0);
+        note.Margin = new Thickness(0, 12, 0, 0);
 
         RenderBench();
         return Ui.Card(new StackPanel { Children = { controls, table, note } });
@@ -349,7 +349,7 @@ public sealed class StoragePage : UserControl
             {
                 Text = disk != null ? $"{letter}  ·  {disk}" : letter,
                 FontSize = 13,
-                FontWeight = FontWeight.SemiBold,
+                FontWeight = FontWeight.Medium,
             };
             var free = new TextBlock
             {
@@ -383,7 +383,7 @@ public sealed class StoragePage : UserControl
                 var cell = _cells[i, w];
                 if (cell == null) continue;
                 var active = _cts != null && _runningIndex == i && _runningWrite == (w == 1);
-                cell.Background = active ? new SolidColorBrush(Palette.AccentColor, 0.12) : new SolidColorBrush(Color.Parse("#15121C"));
+                cell.Background = active ? new SolidColorBrush(Palette.AccentColor, 0.12) : new SolidColorBrush(Color.Parse("#111112"));
                 cell.BorderBrush = active ? Palette.Accent : Palette.Line;
 
                 var m = _results[i, w];

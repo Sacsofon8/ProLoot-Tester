@@ -28,8 +28,8 @@ public sealed class TouchTestWindow : Window
             Content = Loc.T("Close"),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 18, 18, 0),
-            Padding = new Thickness(22, 12),
+            Margin = new Thickness(0, 16, 16, 0),
+            Padding = new Thickness(24, 12),
             FontSize = 16,
         };
         close.Click += (_, _) => Close();
@@ -43,9 +43,9 @@ public sealed class TouchTestWindow : Window
 internal sealed class TouchSurface : Control
 {
     private const double Cell = 48;
-    private static readonly IBrush CellOff = new SolidColorBrush(Color.Parse("#14101A"));
-    private static readonly IBrush CellOn = new SolidColorBrush(Color.Parse("#6B3FA0"));
-    private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.Parse("#2A2233")), 1);
+    private static readonly IBrush CellOff = new SolidColorBrush(Color.Parse("#111112"));
+    private static readonly IBrush CellOn = new SolidColorBrush(Color.Parse("#2F6B4D"));
+    private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.Parse("#262628")), 1);
     private static readonly Color[] FingerColors =
     [
         Color.Parse("#F1DC39"), Color.Parse("#4ADE80"), Color.Parse("#60A5FA"), Color.Parse("#F472B6"), Color.Parse("#FB923C"),
