@@ -147,6 +147,9 @@ public partial class MainWindow : Window
         timer.Start();
     }
 
+    /// <summary>Пункты меню — для снимков разделов (<see cref="Screens"/>).</summary>
+    internal List<RadioButton> NavItems => NavPanel.Children.OfType<RadioButton>().ToList();
+
     private void Show(PageDef def)
     {
         if (!_pages.TryGetValue(def.Key, out var page))

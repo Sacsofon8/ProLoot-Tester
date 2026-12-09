@@ -35,6 +35,11 @@ internal static class Program
                 return;
             }
             Loc.Init();
+            if (args.Length > 1 && args[0] == "--screens")
+            {
+                Environment.ExitCode = Screens.Run(args[1], args.Length > 2 ? args[2] : "ru");
+                return;
+            }
             if (Environment.GetEnvironmentVariable("PROLOOT_SERVICETEST") == "1")
             {
                 ServiceTest.Run();
