@@ -181,7 +181,7 @@ public sealed class StressPage : UserControl
                     Spacing = 4,
                     Children =
                     {
-                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Ui.Icon(m.Glyph, 16, Palette.Accent), title } },
+                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Ui.Icon(m.Glyph, 16, Palette.Dim), title } },
                         desc,
                     },
                 },
@@ -604,7 +604,7 @@ public sealed class StressPage : UserControl
             var rec = Math.Ceiling(sys / 0.8 / 50) * 50;
             psuRows.Add((Loc.T("StressPeakPower"), $"{tp:0} {Loc.T("UnitW")}", null));
             psuRows.Add((Loc.T("StressSystemPower"), $"≈ {sys:0} {Loc.T("UnitW")}", null));
-            psuRows.Add((Loc.T("StressPsuRecommend"), $"{rec:0} {Loc.T("UnitW")}", Palette.AccentColor));
+            psuRows.Add((Loc.T("StressPsuRecommend"), $"{rec:0} {Loc.T("UnitW")}", null));
         }
 
         var level = findings.Count == 0 ? 0 : findings.Max(f => f.Level);

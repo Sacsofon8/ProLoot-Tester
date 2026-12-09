@@ -383,8 +383,8 @@ public sealed class StoragePage : UserControl
                 var cell = _cells[i, w];
                 if (cell == null) continue;
                 var active = _cts != null && _runningIndex == i && _runningWrite == (w == 1);
-                cell.Background = active ? new SolidColorBrush(Palette.AccentColor, 0.12) : new SolidColorBrush(Color.Parse("#111112"));
-                cell.BorderBrush = active ? Palette.Accent : Palette.Line;
+                cell.Background = active ? Palette.Raised : Palette.Card;
+                cell.BorderBrush = active ? new SolidColorBrush(Color.FromArgb(0x40, 0xED, 0xED, 0xED)) : Palette.Line;
 
                 var m = _results[i, w];
                 if (m == null)

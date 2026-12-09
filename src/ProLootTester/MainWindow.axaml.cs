@@ -22,7 +22,7 @@ public partial class MainWindow : Window
         Loc.Bind(TaglineText, "AppTagline");
         Loc.Bind(LanguageLabel, "Language");
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        VersionText.Text = $"ProLoot Tester {version?.ToString(3)}";
+        VersionText.Text = version?.ToString(3);
 
         // Порядок разделов прежний; группы — сведения, ручные проверки, нагрузка, отчёт
         PageDef[] defs =
@@ -52,7 +52,7 @@ public partial class MainWindow : Window
             if (def.Group != group)
             {
                 // Подпись группы ближе к своим пунктам, чем к предыдущей группе
-                var header = new TextBlock { FontSize = 12, Margin = new Avalonia.Thickness(12, group == null ? 0 : 20, 0, 6) };
+                var header = new TextBlock { FontSize = 12, Margin = new Avalonia.Thickness(12, group == null ? 0 : 12, 0, 4) };
                 Loc.Bind(header, def.Group);
                 header.Foreground = UI.Palette.Dim;
                 NavPanel.Children.Add(header);
@@ -104,18 +104,10 @@ public partial class MainWindow : Window
                      ("\uE8BD", "vk.ru/proloot", "https://vk.ru/proloot"),
                  })
         {
-            var link = new Button
-            {
-                Content = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 12,
-                    Children = { Ui.Icon(glyph, 16), new TextBlock { Text = text, FontSize = 13, VerticalAlignment = VerticalAlignment.Center } },
-                },
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-            };
+            // Только значок: подпись — во всплывающей подсказке, чтобы меню помещалось без прокрутки
+            var link = new Button { Content = Ui.Icon(glyph, 16), Width = 32, Height = 32, Padding = new Avalonia.Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center };
             link.Classes.Add("link");
-            ToolTip.SetTip(link, url);
+            ToolTip.SetTip(link, text);
             link.Click += (_, _) => Services.SensorService.OpenUrl(url);
             LinksPanel.Children.Add(link);
         }

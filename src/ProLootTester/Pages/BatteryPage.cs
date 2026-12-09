@@ -472,7 +472,7 @@ public sealed class BatteryPage : UserControl
         {
             rows.Add((Loc.T("BatPowerAvg"), $"{a:0.0} {Loc.T("UnitW")}", null));
             rows.Add((Loc.T("BatDrained"), $"{(drained / 1000).ToString("0.00", c)} {Loc.T("UnitWh")}", null));
-            if (_state?.FullMWh is double f) rows.Add((Loc.T("BatRuntimeFull"), "≈ " + Widgets.Minutes(f / 1000 / a * 60), Palette.AccentColor));
+            if (_state?.FullMWh is double f) rows.Add((Loc.T("BatRuntimeFull"), "≈ " + Widgets.Minutes(f / 1000 / a * 60), null));
             if (_nowMWh is double n) rows.Add((Loc.T("BatRuntimeLeft"), "≈ " + Widgets.Minutes(n / 1000 / a * 60), null));
         }
         Widgets.Rows(_live, rows);

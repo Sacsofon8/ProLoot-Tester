@@ -500,9 +500,9 @@ public sealed class PerformancePage : UserControl
                 Cell(r != null && r.SingleScore > 0 ? $"×{r.MultiScore / r.SingleScore:0.0}" : "—", Palette.Purple, true));
         }
         AddRow(_cpuTable, row,
-            Cell(Loc.T("TotalScore"), Palette.Accent, bold: true),
-            Cell(PerfResults.CpuSingle is double ts ? ts.ToString("N0", c) : "—", Palette.Accent, true, true),
-            Cell(PerfResults.CpuMulti is double tm ? tm.ToString("N0", c) : "—", Palette.Accent, true, true),
+            Cell(Loc.T("TotalScore"), Palette.Text, bold: true),
+            Cell(PerfResults.CpuSingle is double ts ? ts.ToString("N0", c) : "—", Palette.Text, true, true),
+            Cell(PerfResults.CpuMulti is double tm ? tm.ToString("N0", c) : "—", Palette.Text, true, true),
             Cell(PerfResults.CpuSingle is double a && PerfResults.CpuMulti is double b && a > 0 ? $"×{b / a:0.0}" : "—", Palette.Purple, true));
 
         // Таблица памяти
@@ -537,9 +537,9 @@ public sealed class PerformancePage : UserControl
                 Cell(r != null ? r.Score.ToString("N0", c) : "—", Palette.Text, true));
         }
         AddRow(_gpuTable, grow,
-            Cell(Loc.T("TotalScore"), Palette.Accent, bold: true),
+            Cell(Loc.T("TotalScore"), Palette.Text, bold: true),
             Cell("", Palette.Text),
-            Cell(g != null ? g.Score.ToString("N0", c) : "—", Palette.Accent, true, true));
+            Cell(g != null ? g.Score.ToString("N0", c) : "—", Palette.Text, true, true));
         _vramButton.IsEnabled = _cts == null && !_vramRunning && Caps.GpuCompute;
         if (!_vramRunning)
             _vramStatus.Text = PerfResults.Vram is { } vr

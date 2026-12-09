@@ -27,17 +27,18 @@
           </StackPanel>
         </StackPanel>
 
-        <!-- Ссылки, язык и версия -->
-        <StackPanel DockPanel.Dock="Bottom" Spacing="0" Margin="0,12,0,0">
-          <StackPanel x:Name="LinksPanel" Spacing="2" Margin="0,0,0,16" />
-          <Border Background="{StaticResource CardBrush}" CornerRadius="8" Padding="2"
-                  BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
-                  HorizontalAlignment="Left" Margin="4,0,0,12">
+        <!-- Язык, ссылки на сайт и группу, версия -->
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="4,12,4,0">
+          <Grid ColumnDefinitions="Auto,*">
+            <StackPanel x:Name="LinksPanel" Orientation="Horizontal" Spacing="4" />
+            <TextBlock Grid.Column="1" x:Name="VersionText" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"
+                       FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource DimBrush}" />
+          </Grid>
+          <Border Background="{StaticResource CardBrush}" CornerRadius="8" Padding="2" HorizontalAlignment="Left"
+                  BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
             <StackPanel x:Name="LanguagePanel" Orientation="Horizontal" Spacing="2" />
           </Border>
           <TextBlock x:Name="LanguageLabel" IsVisible="False" />
-          <TextBlock x:Name="VersionText" FontSize="12" Margin="4,0,0,0"
-                     FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource DimBrush}" />
         </StackPanel>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
