@@ -63,7 +63,7 @@
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="Height" Value="34" />
+      <Setter Property="Height" Value="32" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Template">
         <ControlTemplate>

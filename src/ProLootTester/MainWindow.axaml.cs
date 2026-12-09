@@ -52,7 +52,7 @@ public partial class MainWindow : Window
             if (def.Group != group)
             {
                 // Подпись группы ближе к своим пунктам, чем к предыдущей группе
-                var header = new TextBlock { FontSize = 12, Margin = new Avalonia.Thickness(12, group == null ? 0 : 12, 0, 4) };
+                var header = new TextBlock { FontSize = 12, Margin = new Avalonia.Thickness(12, group == null ? 0 : 8, 0, 4) };
                 Loc.Bind(header, def.Group);
                 header.Foreground = UI.Palette.Dim;
                 NavPanel.Children.Add(header);
@@ -121,6 +121,13 @@ public partial class MainWindow : Window
                 Loc.Set(code);
                 UpdateLanguageButtons();
 
+            };
+            b.Tag = code;
+            _langButtons.Add(b);
+            LanguagePanel.Children.Add(b);
+        }
+        UpdateLanguageButtons();
+
         // Тема: как в системе, светлая, тёмная
         var themeButtons = new List<Button>();
         foreach (var (mode, glyph, key) in new[] { (ThemeMode.System, "\uF102", "ThemeSystem"), (ThemeMode.Light, "\uE706", "ThemeLight"), (ThemeMode.Dark, "\uF101", "ThemeDark") })
@@ -146,12 +153,6 @@ public partial class MainWindow : Window
             if (PageHost.Content is Control page) page.InvalidateVisual();
         };
         Opened += (_, _) => UI.Theme.ApplyCaption(this);
-            };
-            b.Tag = code;
-            _langButtons.Add(b);
-            LanguagePanel.Children.Add(b);
-        }
-        UpdateLanguageButtons();
 
         if (first != null) first.IsChecked = true;
         if (Environment.GetEnvironmentVariable("PROLOOT_SELFTEST") == "1") SelfTest();
